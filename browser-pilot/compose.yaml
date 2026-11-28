@@ -11,9 +11,13 @@ services:
   browser:
     image: ghcr.io/m1k1o/neko/chromium:3.2.0
     shm_size: 1gb
+    volumes:
+      - ./open-url.sh:/opt/cc-open-url.sh:ro
     ports:
       - "127.0.0.1:56000:56000/udp"
     environment:
+      NEKO_OPENINAPP_ENABLED: "true"
+      NEKO_OPENINAPP_OPEN_COMMAND: "/bin/sh /opt/cc-open-url.sh"
       NEKO_SERVER_PATH_PREFIX: "/neko"
       NEKO_WEBRTC_UDPMUX: "56000"
       NEKO_WEBRTC_NAT1TO1: "127.0.0.1"
