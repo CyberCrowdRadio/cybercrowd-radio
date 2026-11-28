@@ -42,6 +42,8 @@ window.CCEQEngine = (function () {
   var filters = [];
   var element = null;
   var masterGain = null;
+  var externalGain = null;
+  var externalAudioActive = false;
   var lastVolume = 0.8;
 
   function buildChain() {
@@ -62,7 +64,10 @@ window.CCEQEngine = (function () {
     masterGain = ctx.createGain();
     masterGain.gain.value = lastVolume;
     filters[filters.length - 1].connect(masterGain);
-    masterGain.connect(ctx.destination);
+    externalGain = ctx.createGain();
+    externalGain.gain.value = externalAudioActive ? 0 : 1;
+    masterGain.connect(externalGain);
+    externalGain.connect(ctx.destination);
   }
 
   function attach(audioEl) {
@@ -113,6 +118,11 @@ window.CCEQEngine = (function () {
     return true;
   }
 
+  function setExternalAudioActive(active) {
+    externalAudioActive = Boolean(active);
+    if (externalGain) externalGain.gain.setTargetAtTime(externalAudioActive ? 0 : 1, ctx.currentTime, 0.02);
+  }
+
   function reset() {
     var i;
     for (i = 0; i < filters.length; i++) {
@@ -132,6 +142,8 @@ window.CCEQEngine = (function () {
     if (masterGain) {
       try { masterGain.disconnect(); } catch (e) {}
       masterGain = null;
+      externalGain.disconnect();
+      externalGain = null;
     }
   }
 
@@ -176,6 +188,7 @@ window.CCEQEngine = (function () {
     attach: attach,
     setBand: setBand,
     setVolume: setVolume,
+    setExternalAudioActive: setExternalAudioActive,
     reset: reset,
     detach: detach,
     bands: bands
