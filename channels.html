@@ -183,6 +183,7 @@
           <label>Platform <select id="social-content-platform"></select></label>
           <input type="text" aria-label="Profile or public post link" placeholder="Profile or public post link" required />
           <button type="submit">Save and view</button>
+          <button type="button" id="social-remove-link" hidden>Remove saved link</button>
         </form>
         <div><iframe title="Social content" sandbox allow="fullscreen" hidden></iframe></div>
       </dialog>
@@ -217,8 +218,8 @@
   <script type="module" src="service-picker.js?v=saved-socials"></script>
   <script src="config.js"></script>
   <script src="cc-authority.js"></script>
-  <script src="cc-social-viewer.js?v=account-slots"></script>
-  <script src="cc-channels-page.js?v=account-slots"></script>
+  <script src="cc-social-viewer.js?v=remove-saved-link"></script>
+  <script src="cc-channels-page.js?v=remove-saved-link"></script>
   <script src="cc-eq-engine.js"></script>
   <script src="cc-eq-rail.js"></script>
   <script src="cc-eq-faders.js"></script>
