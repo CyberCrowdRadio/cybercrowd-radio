@@ -1,0 +1,14 @@
+:8090 {
+  handle /neko/* {
+    reverse_proxy browser:8080
+  }
+  handle /channels {
+    rewrite * /channels.html
+    root * /srv/radio
+    file_server
+  }
+  handle {
+    root * /srv/radio
+    file_server
+  }
+}
