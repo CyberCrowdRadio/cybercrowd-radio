@@ -7,14 +7,18 @@ permissions:
   contents: read
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - name: Start private pilot
         run: |
-          echo "NEKO_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
-          echo "NEKO_VIEWER_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          neko_admin=$(openssl rand -hex 24)
+          neko_viewer=$(openssl rand -hex 24)
+          echo "::add-mask::$neko_admin"
+          echo "::add-mask::$neko_viewer"
+          echo "NEKO_ADMIN_PASSWORD=$neko_admin" >> "$GITHUB_ENV"
+          echo "NEKO_VIEWER_PASSWORD=$neko_viewer" >> "$GITHUB_ENV"
       - name: Start Neko and Radio
         run: |
           docker compose -f browser-pilot/compose.yaml up -d --build
