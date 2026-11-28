@@ -124,6 +124,8 @@ Does NOT: Change playback, sign in to providers, or change saved links.
   const guestKey = 'cc-channels-guest-profiles-v1';
   const session = localStorage.getItem('ccr-session');
   const saveButton = form.querySelector('[type=submit]');
+  const removeButton = form.querySelector('#social-remove-link');
+  let activeHref;
   function rememberOne(href, hint) {
     let url;
     try {url = new URL(href);} catch {return;}
@@ -187,6 +189,8 @@ Does NOT: Change playback, sign in to providers, or change saved links.
   }
   function clearFrame() {
     viewVersion++;
+    activeHref = null;
+    removeButton.hidden = true;
     frame.removeAttribute('src');
     frame.removeAttribute('srcdoc');
   }
@@ -205,6 +209,8 @@ Does NOT: Change playback, sign in to providers, or change saved links.
     showPanel();
     const content = destination(href, platform, Math.round(frame.parentElement.clientWidth));
     clearFrame();
+    activeHref = checked.href;
+    removeButton.hidden = !saved.has(activeHref);
     title.textContent = platform;
     frame.title = platform + ' content';
     frame.dataset.platform = platform;
@@ -247,6 +253,35 @@ Does NOT: Change playback, sign in to providers, or change saved links.
     panel.hidden = true;
     previousFocus?.focus({preventScroll:true});
   });
+  removeButton.addEventListener('click', async () => {
+    const href = activeHref;
+    if (!saved.has(href) || saveButton.disabled || !window.confirm('Remove this saved link from Radio?\n\n' + href)) return;
+    const version = viewVersion;
+    removeButton.disabled = saveButton.disabled = true;
+    try {
+      if (session !== localStorage.getItem('ccr-session')) throw Error('Reload Channels to use the current account.');
+      if (session) {
+        const result = await window.CCAuthority.ask('/api/channel-projects', {session, action:'remove-social', url:href});
+        if (!result.success) throw Error(result.error || 'The saved link could not be removed.');
+      } else {
+        const links = new Map(JSON.parse(localStorage.getItem(guestKey) || '[]'));
+        links.delete(href);
+        localStorage.setItem(guestKey, JSON.stringify([...links]));
+      }
+      saved.delete(href);
+      for (const [provider, url] of recent) {
+        if (url === href) recent.delete(provider);
+      }
+      Array.from(savedSelect.options).find(option => option.value === href)?.remove();
+      document.getElementById('social-saved-label').hidden = saved.size === 0;
+      if (activeHref === href && panel.open) panel.close();
+      document.getElementById('ring-picker')?.dispatchEvent(new CustomEvent('cc-profile-removed', {bubbles:true, detail:{url:href}}));
+    } catch (error) {
+      if (viewVersion === version) note.textContent = error.message;
+    } finally {
+      removeButton.disabled = saveButton.disabled = false;
+    }
+  });
   field.oninput = () => {saveButton.textContent = 'Save and view';};
   select.onchange = () => {
     savedSelect.value = '';
@@ -262,6 +297,7 @@ Does NOT: Change playback, sign in to providers, or change saved links.
   };
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (saveButton.disabled) return;
     let href = field.value.trim();
     const catalog = window.CCServiceCatalog;
     const service = catalog?.services.find(row => row[1] === select.value);
