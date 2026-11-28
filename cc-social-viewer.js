@@ -188,6 +188,7 @@ Does NOT: Change playback, sign in to providers, or change saved links.
     if (!panel.open) panel.showModal();
   }
   function clearFrame() {
+    window.CCBrowserPilot?.close();
     viewVersion++;
     activeHref = null;
     removeButton.hidden = true;
@@ -207,7 +208,6 @@ Does NOT: Change playback, sign in to providers, or change saved links.
     select.value = platform;
     recent.set(platform, href);
     showPanel();
-    const content = destination(href, platform, Math.round(frame.parentElement.clientWidth));
     clearFrame();
     activeHref = checked.href;
     removeButton.hidden = !saved.has(activeHref);
@@ -215,11 +215,19 @@ Does NOT: Change playback, sign in to providers, or change saved links.
     frame.title = platform + ' content';
     frame.dataset.platform = platform;
     form.hidden = false;
-    frame.hidden = Boolean(content.help);
-    note.textContent = content.help || (content.generic ? 'Public page preview. This service controls whether it can display here.' : '');
     field.value = href;
     savedSelect.value = saved.has(href) ? href : '';
     saveButton.textContent = saved.has(href) ? 'View' : 'Save and view';
+    if (window.CCBrowserPilot) {
+      frame.hidden = true;
+      note.textContent = '';
+      window.CCBrowserPilot.open(activeHref, frame.parentElement);
+      title.focus({preventScroll: true});
+      return true;
+    }
+    const content = destination(href, platform, Math.round(frame.parentElement.clientWidth));
+    frame.hidden = Boolean(content.help);
+    note.textContent = content.help || (content.generic ? 'Public page preview. This service controls whether it can display here.' : '');
     if (content.page) {
       const version = viewVersion;
       frame.hidden = true;
