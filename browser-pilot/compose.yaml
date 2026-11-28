@@ -1,0 +1,21 @@
+# Single local test session. Run from the repository root.
+services:
+  radio:
+    build:
+      context: ..
+      dockerfile: browser-pilot/Dockerfile
+    ports:
+      - "127.0.0.1:8090:8090"
+    depends_on:
+      - browser
+  browser:
+    image: ghcr.io/m1k1o/neko/chromium:3.2.0
+    shm_size: 1gb
+    ports:
+      - "127.0.0.1:56000:56000/udp"
+    environment:
+      NEKO_SERVER_PATH_PREFIX: "/neko"
+      NEKO_WEBRTC_UDPMUX: "56000"
+      NEKO_WEBRTC_NAT1TO1: "127.0.0.1"
+      NEKO_MEMBER_MULTIUSER_ADMIN_PASSWORD: "${NEKO_ADMIN_PASSWORD:?Set NEKO_ADMIN_PASSWORD}"
+      NEKO_MEMBER_MULTIUSER_USER_PASSWORD: "${NEKO_VIEWER_PASSWORD:?Set NEKO_VIEWER_PASSWORD}"
