@@ -14,6 +14,7 @@ Does NOT: Publish drafts or expose an observer's private follows or likes.
   const viewer = byId('selectedChannelLink');
   const stage = byId('channelDetails');
   const placeholder = byId('channelEmptyInfo');
+  let shownSocial;
   stage.addEventListener('click', event => {
     const link = event.target.closest('a[href]');
     if (link && window.CCSocialViewer?.open(link.href, link)) event.preventDefault();
@@ -28,6 +29,7 @@ Does NOT: Publish drafts or expose an observer's private follows or likes.
   }
 
   function selectChannel(index) {
+    shownSocial = null;
     const channel = channels[index];
     byId('selectedChannelName').textContent = channel.name || 'Creator channel';
     byId('selectedChannelDescription').textContent = channel.description || '';
@@ -121,6 +123,7 @@ Does NOT: Publish drafts or expose an observer's private follows or likes.
     function show(item) {
       viewer.onclick = null;
       if (item.personal) {
+        shownSocial = item.href;
         byId('selectedChannelName').textContent = item.label;
         byId('selectedChannelDescription').textContent = item.href;
         byId('selectedCreatorLinks').hidden = true;
@@ -238,6 +241,20 @@ Does NOT: Publish drafts or expose an observer's private follows or likes.
         else window.CCSocialViewer?.browse(byId('browse-social-platforms'));
       });
       picker.addEventListener('cc-profile-attached', event => refreshSocials(event.detail?.url));
+      picker.addEventListener('cc-profile-removed', event => {
+        const removedHref = event.detail?.url;
+        if (shownSocial === removedHref) {
+          shownSocial = null;
+          viewer.onclick = null;
+          viewer.removeAttribute('href');
+          stage.hidden = true;
+          placeholder.hidden = false;
+        }
+        ++refreshId;
+        if (socialState === 'loading') socialState = 'ready';
+        setAccounts(items.map(item => item.href).filter(href => href !== removedHref));
+        if (localStorage.getItem('ccr-session')) refreshSocials();
+      });
     }
     if (restored >= 0) show(items[restored]);
   }
