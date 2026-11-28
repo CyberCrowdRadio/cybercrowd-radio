@@ -160,7 +160,7 @@ Does NOT: Change playback, sign in to providers, or change saved links.
       localStorage.setItem(guestKey, JSON.stringify([...links]));
     }
     rememberOne(href, provider);
-    if (session) document.getElementById('ring-picker')?.dispatchEvent(new CustomEvent('cc-profile-attached',{bubbles:true,detail:{url:href}}));
+    document.getElementById('ring-picker')?.dispatchEvent(new CustomEvent('cc-profile-attached',{bubbles:true,detail:{url:href}}));
   }
   function populate() {
     select.replaceChildren(new Option('Choose a platform', ''));
@@ -173,12 +173,12 @@ Does NOT: Change playback, sign in to providers, or change saved links.
   populate();
   restoreGuest();
   window.addEventListener('cc-service-catalog-ready', () => {populate();restoreGuest();});
-  document.getElementById('browse-social-platforms').onclick = event => {
-    previousFocus = event.currentTarget;
+  function browse(trigger) {
+    previousFocus = trigger;
     clearFrame(); frame.hidden = true; showPanel(); form.hidden = false;
     title.textContent = 'Socials'; select.value = ''; field.value = ''; note.textContent = '';
     select.focus({preventScroll:true});
-  };
+  }
 
   let viewVersion = 0;
   function showPanel() {
@@ -280,7 +280,7 @@ Does NOT: Change playback, sign in to providers, or change saved links.
       if (!panel.hidden) open(address.href, null, platform);
     } catch (error) {note.textContent = error.message;} finally {saveButton.disabled = false;}
   });
-  window.CCSocialViewer = {platformFor, open, remember(urls) {
+  window.CCSocialViewer = {platformFor, open, browse, savedLinks: () => [...saved.keys()], remember(urls) {
     for (const href of urls) {
       const platform = platformFor(href);
       rememberOne(href, platform);

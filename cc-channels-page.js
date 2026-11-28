@@ -58,16 +58,14 @@ Does NOT: Publish drafts or expose an observer's private follows or likes.
     entries.new.push(entry);
     if (channel.kind === 'news' || channel.category === 'news') entries.news.push(entry);
     if (channel.attached === true) entries.attached.push(entry);
-    for (const link of Array.isArray(channel.links) ? channel.links : []) {
-      const href = secure(link?.url);
-      if (href && link.label) entries.socials.push({ label: link.label, index, href });
-    }
   });
 
   for (const ring of grid.querySelectorAll('.lock-ring')) {
     const lane = ring.dataset.lane;
     const items = entries[lane];
-    let stops = Math.max(10, items.length);
+    const isSocial = lane === 'socials';
+    const turnBack = ring.querySelector('.turn-back');
+    const turnNext = ring.querySelector('.turn-next');
     const face = ring.querySelector('.lock-face');
     const title = ring.querySelector('strong').textContent;
     const restored = lane === 'new' && returning
@@ -78,14 +76,20 @@ Does NOT: Publish drafts or expose an observer's private follows or likes.
     let lastTap = -Infinity;
     function paint() {
       const item = items[position];
-      const value = item ? item.label : lane === 'socials' ? 'Link a social' : 'Tap to open';
-      ring.querySelector('.dial-before').textContent = (position + stops - 1) % stops;
-      ring.querySelector('.dial-after').textContent = (position + 1) % stops;
+      const stops = isSocial ? items.length : Math.max(10, items.length);
+      const value = item ? item.label : isSocial ? 'Add account' : 'Tap to open';
+      const canTurn = stops > 1;
+      turnBack.disabled = turnNext.disabled = !canTurn;
+      ring.querySelector('.dial-before').textContent = canTurn ? (position + stops - 1) % stops + Number(isSocial) : '';
+      ring.querySelector('.dial-after').textContent = canTurn ? (position + 1) % stops + Number(isSocial) : '';
       ring.querySelector('.dial-entry').textContent = value;
-      face.setAttribute('aria-label', title + ', ' + value + ', position ' + position);
+      const count = isSocial ? (item ? ', account ' + (position + 1) + ' of ' + stops : '') : ', position ' + position;
+      face.setAttribute('aria-label', title + ', ' + value + count);
       face.setAttribute('aria-haspopup',item ? 'false' : 'dialog');
     }
     function turn(step) {
+      const stops = isSocial ? items.length : Math.max(10, items.length);
+      if (stops <= 1) return;
       position = (position + stops + step) % stops;
       lastTap = -Infinity;
       paint();
@@ -146,25 +150,27 @@ Does NOT: Publish drafts or expose an observer's private follows or likes.
     const dialog = byId('ring-prompt');
     const actionLink = byId('ring-action'), note = byId('ring-message'), picker = byId('ring-picker');
     let socialState = 'guest';
+    let refreshId = 0;
     function openEmpty() {
+      if (isSocial && socialState === 'guest') {
+        window.CCSocialViewer?.browse(face);
+        return;
+      }
       byId('ring-title').textContent = title;
       picker.hidden = true;
       actionLink.hidden = false;
       actionLink.onclick = null;
-      if (lane === 'socials') {
-        const own = items.some(entry => entry.personal);
-        note.textContent = socialState === 'guest' ? 'Would you like to link a social to your account?' :
-          socialState === 'loading' ? 'Checking your socials…' :
-          socialState === 'error' ? 'Your socials couldn’t be loaded.' :
-          own ? 'Would you like to link another social?' : 'You have no socials linked. Would you like to link one?';
-        actionLink.textContent = socialState === 'guest' ? 'Sign in to link a social' : socialState === 'error' ? 'Try again' : 'Link a social';
-        actionLink.href = socialState === 'guest' ? 'signin.html?return=uidl#socials' : '#socials';
-        actionLink.hidden = socialState === 'loading';
-        if (socialState !== 'guest') actionLink.onclick = event => {
+      if (isSocial) {
+        note.textContent = socialState === 'loading' ? 'Checking your accounts…' :
+          socialState === 'error' ? 'Your accounts couldn’t be loaded.' :
+          socialState === 'expired' ? 'Sign in again to add an account.' : 'Choose a platform.';
+        picker.hidden = socialState !== 'ready';
+        actionLink.hidden = socialState !== 'error' && socialState !== 'expired';
+        actionLink.textContent = socialState === 'expired' ? 'Sign in' : 'Try again';
+        actionLink.href = socialState === 'expired' ? 'signin.html?return=uidl#socials' : '#socials';
+        if (socialState === 'error') actionLink.onclick = event => {
           event.preventDefault();
-          if (socialState === 'error') { refreshSocials(); return; }
-          actionLink.hidden = true; picker.hidden = false; note.textContent = 'Choose a platform.';
-          picker.querySelector('button')?.focus();
+          refreshSocials();
         };
       } else {
         const prompts = {
@@ -181,42 +187,57 @@ Does NOT: Publish drafts or expose an observer's private follows or likes.
       if (!dialog.open) dialog.showModal();
       if (!actionLink.hidden) actionLink.focus();
     }
-    async function refreshSocials(attachedUrl=null) {
-      const session=localStorage.getItem('ccr-session');
-      if (!session) return;
-      socialState='loading';
-      const isOpen=()=>dialog.open && dialog.dataset.lane==='socials';
+    function setAccounts(urls, attachedUrl) {
+      const selectedHref = secure(attachedUrl) || items[position]?.href;
+      const links = [...new Set(urls.map(secure).filter(Boolean))];
+      items.splice(0, items.length, ...links.map(href => {
+        const url = new URL(href);
+        return {label:url.host.replace(/^www\./,'') + url.pathname.replace(/\/$/,'') + url.search, href, personal:true};
+      }));
+      position = Math.max(0, items.findIndex(item => item.href === selectedHref));
+      window.CCSocialViewer?.remember(links);
+      paint();
+    }
+    async function refreshSocials(attachedUrl = null) {
+      const requestId = ++refreshId;
+      const session = localStorage.getItem('ccr-session');
+      if (!session) {
+        setAccounts(window.CCSocialViewer?.savedLinks() || [], attachedUrl);
+        return;
+      }
+      socialState = 'loading';
+      const isOpen = () => dialog.open && dialog.dataset.lane === 'socials';
       if (isOpen()) openEmpty();
       try {
-        const result=await window.CCAuthority.ask('/api/channel-projects',{session,action:'list-socials'});
-        if (result.signIn) socialState='guest';
-        else if (!Array.isArray(result.urls)) socialState='error';
+        const result = await window.CCAuthority.ask('/api/channel-projects', {session, action:'list-socials'});
+        if (requestId !== refreshId) return;
+        if (result.signIn) {
+          socialState = 'expired';
+          setAccounts([]);
+        } else if (!Array.isArray(result.urls)) socialState = 'error';
         else {
-          const creatorLinks=items.filter(entry=>!entry.personal);
-          const own=result.urls.map(secure).filter(Boolean).map(href=>({
-            label:new URL(href).host.replace(/^www\./,'')+new URL(href).pathname.replace(/\/$/,''),href,personal:true
-          }));
-          window.CCSocialViewer?.remember(own.map(item => item.href));
-          items.splice(0,items.length,...own,...creatorLinks);
-          stops=Math.max(10,items.length);
-          if (attachedUrl) {
-            const selected = own.findIndex(item => item.href === secure(attachedUrl));
-            if (selected >= 0) position = selected;
-          }
-          if (position >= stops) position = 0;
-          socialState='ready';
+          socialState = 'ready';
+          setAccounts(result.urls, attachedUrl);
         }
-      } catch { socialState='error'; }
-      paint();
+      } catch {
+        if (requestId !== refreshId) return;
+        socialState = 'error';
+      }
       if (isOpen()) {
-        if(attachedUrl && socialState==='ready' && items[position]?.href === secure(attachedUrl)) {dialog.close();show(items[position]);}
-        else openEmpty();
+        if (attachedUrl && socialState === 'ready' && items[position]?.href === secure(attachedUrl)) {
+          dialog.close();
+          show(items[position]);
+        } else openEmpty();
       }
     }
     paint();
-    if(lane==='socials'){
+    if (isSocial) {
       refreshSocials();
-      picker.addEventListener('cc-profile-attached',event=>refreshSocials(event.detail?.url));
+      byId('browse-social-platforms').addEventListener('click', () => {
+        if (socialState !== 'guest') openEmpty();
+        else window.CCSocialViewer?.browse(byId('browse-social-platforms'));
+      });
+      picker.addEventListener('cc-profile-attached', event => refreshSocials(event.detail?.url));
     }
     if (restored >= 0) show(items[restored]);
   }

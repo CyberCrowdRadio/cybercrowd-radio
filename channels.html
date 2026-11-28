@@ -83,13 +83,13 @@
           <div id="channelsGrid" class="cc-puzzle-lock" tabindex="-1">
             <div class="lock-cap" aria-hidden="true">▾</div>
             <div class="lock-ring" data-lane="socials" role="group" aria-label="Socials">
-              <button class="turn-back" type="button" aria-label="Turn Socials left">‹</button>
-              <button class="lock-face" type="button" aria-label="Socials, empty position 0">
-                <span class="dial-before" aria-hidden="true">9</span>
-                <span class="dial-center"><strong>Socials</strong><small class="dial-entry">Link a social</small></span>
-                <span class="dial-after" aria-hidden="true">1</span>
+              <button class="turn-back" type="button" aria-label="Turn Socials left" disabled>‹</button>
+              <button class="lock-face" type="button" aria-label="Socials, Add account">
+                <span class="dial-before" aria-hidden="true"></span>
+                <span class="dial-center"><strong>Socials</strong><small class="dial-entry">Add account</small></span>
+                <span class="dial-after" aria-hidden="true"></span>
               </button>
-              <button class="turn-next" type="button" aria-label="Turn Socials right">›</button>
+              <button class="turn-next" type="button" aria-label="Turn Socials right" disabled>›</button>
             </div>
             <div class="lock-ring" data-lane="following" role="group" aria-label="Following">
               <button class="turn-back" type="button" aria-label="Turn Following left">‹</button>
@@ -141,7 +141,7 @@
         </section>
         <section class="cc-module cc-channel-info" id="channelInfo" aria-labelledby="channelInfoTitle">
           <h2 id="channelInfoTitle">Channel Info</h2>
-          <a href="uidl.html#socials">Attach socials</a> <button type="button" id="browse-social-platforms">Browse platforms</button>
+          <button type="button" id="browse-social-platforms">Add account</button> <a href="uidl.html#socials">Manage accounts</a>
           <p id="channelEmptyInfo">Choose a channel to open its details.</p>
           <div id="channelDetails" hidden>
             <h3 id="selectedChannelName"></h3>
@@ -217,8 +217,8 @@
   <script type="module" src="service-picker.js?v=saved-socials"></script>
   <script src="config.js"></script>
   <script src="cc-authority.js"></script>
-  <script src="cc-social-viewer.js?v=tap-panel"></script>
-  <script src="cc-channels-page.js?v=saved-socials"></script>
+  <script src="cc-social-viewer.js?v=account-slots"></script>
+  <script src="cc-channels-page.js?v=account-slots"></script>
   <script src="cc-eq-engine.js"></script>
   <script src="cc-eq-rail.js"></script>
   <script src="cc-eq-faders.js"></script>
