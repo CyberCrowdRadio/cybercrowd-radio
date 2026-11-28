@@ -1,5 +1,6 @@
 """Exercise the local pilot against a real Neko Chromium container."""
 import os
+import subprocess
 
 from playwright.sync_api import sync_playwright
 
@@ -18,6 +19,25 @@ with sync_playwright() as playwright:
         const video = document.querySelector('.cc-browser-stage video');
         return video && video.videoWidth > 0 && video.srcObject?.getAudioTracks().length > 0;
     }""", timeout=30000)
+    page.evaluate("""() => {
+        const setActive = window.CCEQEngine.setExternalAudioActive;
+        window.browserAudioTransitions = [];
+        window.CCEQEngine.setExternalAudioActive = active => {
+          window.browserAudioTransitions.push(active);
+          setActive(active);
+        };
+    }""")
+    page.get_by_role("button", name="Enable browser sound", exact=True).click()
+    page.get_by_text("Browser sound enabled.", exact=True).wait_for()
+    assert page.evaluate("window.browserAudioTransitions.length === 0")
+    with subprocess.Popen(
+        ["docker", "compose", "-f", "browser-pilot/compose.yaml", "exec", "-T", "browser",
+         "gst-launch-1.0", "-q", "audiotestsrc", "num-buffers=175", "volume=0.25",
+         "!", "audioconvert", "!", "pulsesink"],
+    ) as tone:
+        page.wait_for_function("window.browserAudioTransitions.includes(true)", timeout=15000)
+        assert tone.wait(timeout=15) == 0
+    page.wait_for_function("window.browserAudioTransitions.at(-1) === false", timeout=10000)
     page.get_by_role("button", name="Expand", exact=True).click()
     page.wait_for_function("""document.fullscreenElement ||
         document.querySelector('#social-content-viewer').classList.contains('cc-browser-expanded')""")
