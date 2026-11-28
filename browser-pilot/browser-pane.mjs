@@ -12,21 +12,6 @@ function button(text, onClick) {
   return result;
 }
 
-function sendKey(client, keysym, down) {
-  client.send(down ? 'control/keydown' : 'control/keyup', {keysym});
-}
-
-function navigate(client, href) {
-  // Use the same ordered WebSocket for the browser shortcut, paste and Return.
-  sendKey(client, 0xffe3, true);
-  sendKey(client, 0x006c, true);
-  sendKey(client, 0x006c, false);
-  sendKey(client, 0xffe3, false);
-  client.paste(href);
-  sendKey(client, 0xff0d, true);
-  sendKey(client, 0xff0d, false);
-}
-
 function open(href, container) {
   close();
   const client = new NekoClient({autoplay: true});
@@ -83,7 +68,7 @@ function open(href, container) {
             audioSource.connect(analyser);
           }
         }
-        const audible = Boolean(analyser && context.state === 'running' && track?.readyState === 'live'
+        const audible = Boolean(client.connected && analyser && context.state === 'running' && track?.readyState === 'live'
           && video && !video.paused && !video.muted && video.volume > 0);
         let power = 0;
         if (audible) {
@@ -117,9 +102,15 @@ function open(href, container) {
       }
       if (!navigated && client.controlling) {
         navigated = true;
-        clearTimeout(deadline);
-        navigate(client, href);
-        status.textContent = 'Browser connected.';
+        client.api.req('POST', '/openinapp/openlink', {text: href}).then(() => {
+          if (pane !== session) return;
+          clearTimeout(deadline);
+          status.textContent = 'Browser connected.';
+        }).catch(() => {
+          if (pane !== session) return;
+          clearTimeout(deadline);
+          status.textContent = 'The browser could not open this address.';
+        });
       }
     } else {
       handoff.stop();
