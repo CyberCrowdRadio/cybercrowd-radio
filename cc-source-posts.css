@@ -1,0 +1,29 @@
+/*
+File repo: CyberCrowdRadio/cybercrowd-radio
+File name: cc-source-posts.css
+Movements: Style authoring, search and playback inside the Channels console.
+Purpose: Keep post controls readable and operable on phones.
+Does NOT: Style the external sharing destinations.
+*/
+.cc-posts-ring .lock-face { grid-column: 1 / -1; }
+.cc-source-posts { margin-bottom: .85rem; padding: clamp(.85rem, 3vw, 1.5rem); overflow-wrap: anywhere; scroll-margin-top: 1rem; }
+.cc-source-posts article, .cc-source-posts form { max-width: 52rem; }
+.cc-source-posts article { margin: .85rem 0 0; }
+.cc-source-posts form { display: grid; gap: .55rem; margin: 1rem 0; }
+.cc-source-posts h3 { font-size: clamp(1.4rem, 5vw, 2.5rem); }
+.cc-source-posts p:empty { display: none; }
+.cc-source-posts label { font-weight: 700; }
+.cc-source-posts button, .cc-source-posts a { min-height: 44px; }
+.cc-source-posts button { border: 1px solid var(--cyan); padding: .55rem .8rem; border-radius: 6px; background: #0a1822; color: #f0faff; font: inherit; cursor: pointer; }
+.cc-source-posts button[aria-pressed="true"] { background: var(--cyan); color: #081119; }
+.cc-source-posts button:disabled { opacity: .55; cursor: default; }
+.cc-source-posts a { display: inline-flex; align-items: center; color: var(--cyan); text-decoration: underline; }
+.cc-source-posts input, .cc-source-posts select, .cc-source-posts textarea { min-width: 0; min-height: 44px; padding: .6rem; border: 1px solid #6b9db4; border-radius: 6px; font: inherit; color: #f0faff; background: #081119; }
+.cc-post-actions { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center; margin-bottom: .7rem; }
+.cc-post-actions h2 { margin: 0 auto 0 0; }
+#sourcePostList { display: grid; gap: .6rem; margin: 1rem 0; list-style: none; padding: 0; }
+#sourcePostList li { border-top: 1px solid #617688; padding-top: .55rem; }
+#sourcePostList a { font-weight: 800; font-size: 1.12rem; }
+#sourcePostDirectText { white-space: pre-wrap; margin: .85rem 0; }
+#sourcePostDirectAuthor, #sourcePostLiveStatus { color: var(--amber); }
+#sourcePostMedia audio, #sourcePostMedia video { width: 100%; max-height: 66vh; background: #000; }

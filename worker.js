@@ -3,6 +3,7 @@
    and sends signup verification emails through Postmark. */
 
 import { honorShare } from "./honor-share.js";
+import { serveSourcePosts } from "./source-posts-worker.js";
 
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000; /* verification links live 24h */
 
@@ -290,6 +291,9 @@ async function facebookPageStatus(request, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (/^\/(?:post\/[^/]+|api\/source-posts(?:\/[^/]+)?)$/.test(url.pathname)) {
+      return serveSourcePosts(request, env, url);
+    }
     if (url.pathname === "/api/facebook-page-status") return facebookPageStatus(request, url);
 
     const plaque = /^\/honor\/([1-9]\d{0,12})(\.png)?$/.exec(url.pathname);

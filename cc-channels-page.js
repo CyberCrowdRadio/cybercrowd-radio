@@ -62,7 +62,7 @@ Does NOT: Publish drafts or expose an observer's private follows or likes.
     if (channel.attached === true) entries.attached.push(entry);
   });
 
-  for (const ring of grid.querySelectorAll('.lock-ring')) {
+  for (const ring of grid.querySelectorAll('.lock-ring[data-lane]')) {
     const lane = ring.dataset.lane;
     const items = entries[lane];
     const isSocial = lane === 'socials';

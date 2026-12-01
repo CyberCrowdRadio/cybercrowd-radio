@@ -283,7 +283,7 @@
 
 /* Six brass drums share the alignment marks and rotate separately. */
 .cc-console .cc-bay.cc-module {display:grid;grid-template-rows:minmax(0,1fr);place-items:stretch center;overflow:hidden;background:radial-gradient(ellipse,#20303a,#070e14 72%);}
-.cc-puzzle-lock {width:min(99%,31rem);display:grid;grid-template-rows:.46fr repeat(6,1fr) .46fr;min-height:0;padding-inline:2%;filter:drop-shadow(0 4px 4px #000);}
+.cc-puzzle-lock {width:min(99%,31rem);display:grid;grid-template-rows:.46fr repeat(7,1fr) .46fr;min-height:0;padding-inline:2%;filter:drop-shadow(0 4px 4px #000);}
 .lock-ring,.lock-cap {border:1px solid #60451c;border-radius:7% / 15%;background:linear-gradient(90deg,#35291a,#9b8244 10%,#c1a866 20%,#6b572d 31%,#ddc88d 48%,#f2dea2 55%,#9c8141 72%,#4b391b 93%,#211b14);box-shadow:inset 0 2px 1px #fff0ba8a,inset 0 -3px 2px #241d10,0 2px 1px black;}
 .lock-cap {width:98%;justify-self:center;display:grid;place-items:end center;line-height:1;color:#35250c;font-size:1rem;border-radius:19% 19% 6% 6% / 58% 58% 22% 22%;}
 .lock-foot {place-items:start center;transform:scaleY(1);border-radius:6% 6% 19% 19% / 22% 22% 58% 58%;}
@@ -301,7 +301,7 @@
 @container cc-chassis (max-width:759px) {
   .cc-console {display:grid;grid-template-columns:minmax(0,1fr);}
   .cc-bay {grid-column:1;grid-row:1;}
-  .cc-puzzle-lock {min-height:344px;}
+  .cc-puzzle-lock {min-height:360px;}
   .lock-ring {grid-template-columns:44px 1fr 44px;}
 }
 

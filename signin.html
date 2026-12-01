@@ -58,8 +58,17 @@ document.getElementById('signinForm').addEventListener('submit', async function(
     if (res.projectName) localStorage.setItem('ccr-project', res.projectName);
     localStorage.setItem('ccr-session', res.session);
   } catch (_) {}
-  window.location.href = new URLSearchParams(location.search).get('return') === 'uidl'
-    ? 'uidl.html' + (['#projects','#identity','#socials','#resume'].includes(location.hash) ? location.hash : '') : new URLSearchParams(location.search).get('return') === 'palm' ? 'palm.html' : 'station.html';
+  var params = new URLSearchParams(location.search);
+  var destination = params.get('return');
+  if (destination === 'posts') {
+    window.location.href = '/channels?compose=' + (params.get('kind') === 'live' ? 'live' : '1') + '#sourcePosts';
+    return;
+  }
+  if (destination === 'uidl') {
+    window.location.href = 'uidl.html' + (['#projects','#identity','#socials','#resume'].includes(location.hash) ? location.hash : '');
+    return;
+  }
+  window.location.href = destination === 'palm' ? 'palm.html' : 'station.html';
 });
 </script>
 </body>

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <base href="/channels" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Live Channels — Cybercrowd Radio</title>
   <meta name="description" content="Pick your room — live channels on Cybercrowd Radio." />
@@ -9,7 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="cc-channels-console.css?v=tap-panel" />
+  <link rel="stylesheet" href="cc-channels-console.css?v=source-posts" />
+  <link rel="stylesheet" href="cc-source-posts.css" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='8' width='84' height='84' rx='6' fill='%231a120b' stroke='%23c9a227' stroke-width='5'/><circle cx='50' cy='50' r='22' fill='none' stroke='%23c9a227' stroke-width='4'/><circle cx='50' cy='50' r='5' fill='%23a93226'/></svg>" />
 </head>
 <body>
@@ -62,6 +64,62 @@
         <span>CyberCrowd Radio</span>
         <h1 id="channelsTitle">Channels</h1>
       </header>
+      <section id="sourcePosts" class="cc-module cc-source-posts" aria-labelledby="sourcePostsTitle" hidden>
+        <header class="cc-post-actions">
+          <h2 id="sourcePostsTitle" tabindex="-1">CyberCrowd Posts</h2>
+          <button id="sourcePostsClose" type="button">Return to rotator</button>
+        </header>
+        <p id="sourcePostsStatus" role="status"></p>
+        <article id="sourcePostDetail" hidden aria-labelledby="sourcePostDirectTitle">
+          <p id="sourcePostDirectAuthor"></p>
+          <h3 id="sourcePostDirectTitle" tabindex="-1"></h3>
+          <p id="sourcePostDirectText"></p>
+          <p id="sourcePostLiveStatus" role="status"></p>
+          <div id="sourcePostMedia"></div>
+          <div class="cc-post-actions">
+            <button id="sourcePostPlay" type="button" hidden>Play</button>
+            <button id="sourcePostEnd" type="button" hidden>End live announcement</button>
+          </div>
+          <nav id="sourcePostShare" class="cc-post-actions" aria-label="Share this published post" hidden>
+            <a id="sourcePostFacebook" target="_blank" rel="noopener noreferrer">Share to Facebook</a>
+            <a id="sourcePostX" target="_blank" rel="noopener noreferrer">Share to X</a>
+            <button id="sourcePostNative" type="button" hidden>Share to another app</button>
+            <button id="sourcePostCopy" type="button">Copy post link</button>
+          </nav>
+          <p id="sourcePostShareStatus" role="status"></p>
+          <button id="sourcePostListBack" type="button">All posts</button>
+        </article>
+        <div id="sourcePostFeed">
+          <div class="cc-post-actions" aria-label="Post options">
+            <button id="sourcePostsAll" type="button" aria-pressed="true">All posts</button>
+            <button id="sourcePostsOnAir" type="button" aria-pressed="false">On Air</button>
+            <button id="sourcePostsCompose" type="button" aria-expanded="false" aria-controls="sourcePostForm">Create a post</button>
+          </div>
+          <form id="sourcePostSearch" role="search">
+            <label for="sourcePostQuery">Search posts or creators</label>
+            <input id="sourcePostQuery" type="search" maxlength="120">
+            <button type="submit">Search</button>
+          </form>
+          <a id="sourcePostSignIn" href="/signin.html?return=posts" hidden>Sign in to publish</a>
+          <form id="sourcePostForm" hidden>
+            <label for="sourcePostTitle">Title</label>
+            <input id="sourcePostTitle" maxlength="120" required>
+            <label for="sourcePostText">Post text</label>
+            <textarea id="sourcePostText" rows="4" maxlength="5000"></textarea>
+            <label for="sourcePostKind">Post type</label>
+            <select id="sourcePostKind"><option value="post">Post</option><option value="live">I'm live now</option></select>
+            <label for="sourcePostMediaUrl" id="sourcePostMediaLabel">Public HTTPS audio or video URL (optional)</label>
+            <input id="sourcePostMediaUrl" type="url" maxlength="2048" placeholder="https://">
+            <label for="sourcePostMediaType">Media type</label>
+            <select id="sourcePostMediaType"><option value="video">Video</option><option value="audio">Audio</option></select>
+            <p id="sourcePostLiveHelp" hidden>Start your broadcast first. Use the public playback URL your audience can open.</p>
+            <button id="sourcePostPublish" type="submit">Publish on CyberCrowd</button>
+            <p id="sourcePostPublishStatus" role="status"></p>
+          </form>
+          <ul id="sourcePostList" aria-label="Published posts"></ul>
+          <button id="sourcePostMore" type="button" hidden>Load more posts</button>
+        </div>
+      </section>
       <div class="cc-console">
         <aside class="cc-tools" aria-label="Radio and channel tools">
           <section class="cc-module cc-radio-controls" id="channelsRadio" aria-label="Radio controls">
@@ -136,6 +194,11 @@
               </button>
               <button class="turn-next" type="button" aria-label="Turn Attached channels right">›</button>
             </div>
+            <div class="lock-ring cc-posts-ring" role="group" aria-label="CyberCrowd posts">
+              <button id="sourcePostsOpen" class="lock-face" type="button" aria-expanded="false" aria-controls="sourcePosts">
+                <span></span><span class="dial-center"><strong>Posts</strong><small class="dial-entry">CyberCrowd originals</small></span><span></span>
+              </button>
+            </div>
             <div class="lock-cap lock-foot" aria-hidden="true">▴</div>
           </div>
         </section>
@@ -167,7 +230,7 @@
       </div>
       <nav class="cc-module cc-console-dock" aria-label="Console">
         <a href="#channelsRadio">Radio</a>
-        <a href="#channelsTitle" aria-current="page">Channels</a>
+        <a href="/channels#channelsTitle" aria-current="page">Channels</a>
         <a href="archive.html">Archive</a>
         <a href="uidl.html">Account</a>
       </nav>
@@ -219,7 +282,7 @@
   <script src="config.js"></script>
   <script src="cc-authority.js"></script>
   <script src="cc-social-viewer.js?v=remove-saved-link"></script>
-  <script src="cc-channels-page.js?v=remove-saved-link"></script>
+  <script src="cc-channels-page.js?v=source-posts"></script>
   <script src="cc-eq-engine.js"></script>
   <script src="cc-eq-rail.js"></script>
   <script src="cc-eq-faders.js"></script>
@@ -231,6 +294,7 @@
   <script src="cc-eq-fader-design.js"></script>
   <script src="cc-channels-eq.js"></script>
   <script src="cc-channels-radio.js"></script>
+  <script src="cc-source-posts.js"></script>
   <script src="cc-page.js"></script>
 </body>
 </html>

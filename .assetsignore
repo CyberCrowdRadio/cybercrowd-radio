@@ -5,3 +5,4 @@ package-lock.json
 wrangler.jsonc
 worker.js
 honor-share.js
+source-posts-worker.js
