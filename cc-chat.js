@@ -16,6 +16,17 @@ const chatUndockBtn = $("chatUndockBtn");
 const chatMsgs = $("chatMsgs");
 const chatForm = $("chatForm");
 const chatInput = $("chatInput");
+const chatMailLight = $("chatMailLight");
+let notificationKnown = new Set();
+function setMailLight(lit) {
+  if (!chatMailLight) return;
+  chatMailLight.classList.toggle("is-lit", !!lit);
+  chatMailLight.setAttribute("aria-label", lit ? "You got mail: new incoming chat message" : "No new messages");
+}
+function clearMailLight() {
+  setMailLight(false);
+  Object.keys(messages()).forEach(key => notificationKnown.add(key));
+}
 const isMobile = () => window.matchMedia("(max-width: 860px)").matches;
 let dockedPos = null; // remembered {left, top} when undocked
 
@@ -114,7 +125,8 @@ function setChatState(state) {
   if (typeof viewReady !== "undefined" && viewReady) {
     if (state === "closed" || (chatDock && chatDock.dataset.state === "closed")) clearView();
     liveView = state !== "closed";
-    if (liveView) refreshIdentity();
+    if (liveView) clearMailLight();
+    refreshIdentity();
   }
   if (!chatDock) return;
   chatDock.dataset.state = state;
@@ -256,6 +268,7 @@ function clearView() {
 }
 function discardRoom() {
   snapshotValue = null; currentRound = null; baseline = new Set(); firstSnapshot = true;
+  notificationKnown = new Set(); setMailLight(false);
   ownSender = ""; identityRound = ""; connected = false; room = null;
   host = false; moderator = false;
   resetButton.hidden = true; tenButton.hidden = true; roundCount.hidden = true;
@@ -305,14 +318,14 @@ function render() {
   });
 }
 async function refreshIdentity() {
-  if (reading || !liveView || document.hidden) return;
+  if (reading || document.hidden) return;
   const token = session(), target = destination;
   if (token !== lastSession) { discardRoom(); protectButton.hidden = true; lastSession = token; }
   if (!token) { discardRoom(); verifyButton.hidden = true; status("Sign in with your verified account to enter chat."); return; }
   reading = true;
   try {
     const result = await ask("read");
-    if (token !== session() || target !== destination || !liveView) return;
+    if (token !== session() || target !== destination) return;
     protectButton.hidden = !(result && (result.role === "owner" || result.owner === true));
     verifyButton.hidden = !(result && result.error === "verification required");
     if (!result || !result.success || !result.room) {
@@ -334,8 +347,19 @@ async function refreshIdentity() {
     snapshotValue = result.room;
     const changed = currentRound !== snapshotValue.meta.id;
     currentRound = snapshotValue.meta.id;
-    if (firstSnapshot) { clearView(); firstSnapshot = false; }
-    else if (changed) baseline = new Set();
+    const currentMessages = snapshotValue.messages || {};
+    if (firstSnapshot || changed) {
+      notificationKnown = new Set(Object.keys(currentMessages));
+      if (firstSnapshot) { clearView(); firstSnapshot = false; }
+      else baseline = new Set();
+    } else {
+      Object.keys(currentMessages).forEach(key => {
+        if (notificationKnown.has(key)) return;
+        notificationKnown.add(key);
+        const message = currentMessages[key];
+        if (!liveView && message && message.sender && message.sender !== ownSender) setMailLight(true);
+      });
+    }
     connected = true; room = target;
     if (window.CCSignup && window.CCSignup.chatReady) window.CCSignup.chatReady();
     const limit = snapshotValue.meta.mode === "next10" ? 10 : snapshotValue.meta.limit;
