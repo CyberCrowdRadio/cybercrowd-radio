@@ -105,9 +105,12 @@
                 <p class="now-playing" id="nowPlaying">Standby — the needle drops when we go live</p>
                 <p class="signal-state" id="streamState">SIGNAL&nbsp;OFFLINE</p>
               </div>
-              <label class="vol" for="volSlider">VOL
-                <input type="range" id="volSlider" min="0" max="100" value="80" aria-label="Volume" />
-              </label>
+              <div class="vol-stack">
+                <label class="vol" for="volSlider">VOL
+                  <input type="range" id="volSlider" min="0" max="100" value="80" aria-label="Volume" />
+                </label>
+                <div id="chatMailLight" class="chat-mail-light" role="status" aria-live="polite" aria-label="No new messages">YOU GOT MAIL</div>
+              </div>
             </div>
           </div>
           <div class="mode-switch" role="group" aria-label="Broadcast mode">
