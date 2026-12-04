@@ -18,17 +18,19 @@ export function createRuntime(config, docker = new Docker()) {
       if (error.statusCode !== 404) throw error;
     }
   }
-  async function start(profile, sessionId) {
+  async function start(profile, sessionId, url) {
     if (!/^[a-f0-9]{64}$/.test(sessionId) ||
         !/^cc-browser-profile-[a-f0-9]{64}$/.test(profile.volume))
       throw new Error("Invalid runtime identifiers");
     const password = randomBytes(32).toString("hex");
     const username = "browser";
+    const env = ["PUID=1000", "PGID=1000", "CUSTOM_USER=" + username, "PASSWORD=" + password];
+    if (url) env.push("CHROME_CLI=" + url);
     const container = await docker.createContainer({
       name:"cc-browser-" + sessionId,
       Image:config.browserImage,
       Labels:{"cc.browser.managed":"true","cc.browser.session":sessionId},
-      Env:["PUID=1000","PGID=1000","CUSTOM_USER="+username,"PASSWORD="+password],
+      Env:env,
       ExposedPorts:{"3001/tcp":{}},
       HostConfig:{
         PortBindings:{"3001/tcp":[{HostIp:"127.0.0.1",HostPort:""}]},

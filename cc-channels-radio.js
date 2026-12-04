@@ -10,8 +10,15 @@
   const canvas = document.getElementById('channelsSpectrum');
   const pen = canvas.getContext('2d');
   let active;
+  let pausedForBrowser;
+  let eqAvailable;
   let frame;
   let meter;
+
+  function showConnected() {
+    openEq.disabled = !eqAvailable;
+    status.textContent = eqAvailable ? 'Connected' : 'Connected · EQ unavailable';
+  }
 
   function startMeter() {
     if (!pen) return;
@@ -40,6 +47,7 @@
   function release(message) {
     const audio = active;
     active = undefined;
+    pausedForBrowser = undefined;
     cancelAnimationFrame(frame);
     if (meter) meter.disconnect();
     meter = null;
@@ -70,8 +78,8 @@
     audio.setAttribute('data-cc-player', '1');
     audio.src = stream;
     document.body.append(audio);
-    const attached = window.CCEQRail.attachTo(audio);
-    if (attached) {
+    eqAvailable = window.CCEQRail.attachTo(audio);
+    if (eqAvailable) {
       startMeter();
       window.CCEQFaders.values().forEach((value, index) => window.CCEQEngine.setBand(index, value));
     }
@@ -84,17 +92,31 @@
 
     try {
       await audio.play();
-      if (active === audio) {
-        status.textContent = 'Connected';
-        openEq.disabled = !attached;
-        if (!attached) status.textContent = 'Connected · EQ unavailable';
-      }
+      if (active === audio && pausedForBrowser !== audio) showConnected();
     } catch {
-      failed();
+      if (pausedForBrowser !== audio) failed();
     }
   });
 
   disconnect.addEventListener('click', () => release('Disconnected'));
+  document.getElementById('social-content-viewer')?.addEventListener('cc-social-browser-audio', event => {
+    if (event.detail.playing) {
+      if (active && !active.paused) {
+        pausedForBrowser = active;
+        active.pause();
+        status.textContent = 'Paused while the browser is open';
+      }
+      return;
+    }
+    const audio = pausedForBrowser;
+    pausedForBrowser = undefined;
+    if (!audio || audio !== active) return;
+    audio.play().then(() => {
+      if (active === audio && !audio.paused) showConnected();
+    }).catch(() => {
+      if (active === audio && pausedForBrowser !== audio) release('Tap Enter to resume the radio.');
+    });
+  });
   window.addEventListener('pagehide', () => {
     if (active) release('Disconnected');
   });

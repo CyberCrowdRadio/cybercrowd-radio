@@ -1,9 +1,7 @@
 /*
 File repo: CyberCrowdRadio/cybercrowd-radio
 File name: cc-social-viewer.js
-Movements: Display supported social content below the Channels console.
-Purpose: Keep radio controls and social viewing on the same page.
-Does NOT: Change playback, sign in to providers, or change saved links.
+Purpose: Open saved profiles and social content inside the Channels rotator.
 */
 (function () {
   'use strict';
@@ -111,6 +109,8 @@ Does NOT: Change playback, sign in to providers, or change saved links.
 
   const panel = document.getElementById('social-content-viewer');
   if (!panel) return;
+  const radioOrigin = 'https://cybercrowdradio.com';
+  const browserOrigin = 'https://browser.cybercrowdradio.com';
   const frame = panel.querySelector('iframe');
   const title = panel.querySelector('h2');
   const form = panel.querySelector('form');
@@ -126,6 +126,64 @@ Does NOT: Change playback, sign in to providers, or change saved links.
   const saveButton = form.querySelector('[type=submit]');
   const removeButton = form.querySelector('#social-remove-link');
   let activeHref;
+  let browserWork = Promise.resolve();
+  let browserSession = false;
+
+  function setBrowserPlaying(playing) {
+    panel.dispatchEvent(new CustomEvent('cc-social-browser-audio', {detail: {playing}}));
+  }
+
+  async function closeBrowser() {
+    if (!browserSession) return;
+    const response = await fetch(browserOrigin + '/_cc/close', {
+      method: 'POST', credentials: 'include', keepalive: true, signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw Error('The previous browser session is still closing.');
+    browserSession = false;
+  }
+
+  function openBrowser(href, platform, version) {
+    frame.hidden = true;
+    note.textContent = 'Opening ' + platform + ' in the browser…';
+    browserWork = browserWork.then(async () => {
+      if (version !== viewVersion) return;
+      await closeBrowser();
+      if (version !== viewVersion) return;
+      if (session !== localStorage.getItem('ccr-session')) throw Error('Reload Channels to use the current account.');
+      const result = await window.CCAuthority.ask('/api/channel-projects', {session, action: 'browser-ticket'});
+      if (version !== viewVersion) return;
+      if (!result.success || typeof result.ticket !== 'string') {
+        throw Error(result.signIn ? 'Sign in again to open the browser.' : 'Browser sign-in is temporarily unavailable.');
+      }
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(href));
+      const slot = Array.from(new Uint8Array(digest, 0, 16), byte => byte.toString(16).padStart(2, '0')).join('');
+      if (version !== viewVersion) return;
+      const response = await fetch(browserOrigin + '/_cc/admit', {
+        method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ticket: result.ticket, slot, url: href}), signal: AbortSignal.timeout(90000)
+      });
+      if (!response.ok) throw Error('The browser is temporarily unavailable.');
+      browserSession = true;
+      const admission = await response.json().catch(() => null);
+      if (version !== viewVersion || admission?.url !== href) {
+        await closeBrowser();
+        if (version === viewVersion) throw Error('The browser gateway needs an update to open this profile.');
+        return;
+      }
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      frame.setAttribute('allow', 'autoplay; fullscreen');
+      frame.src = browserOrigin + '/';
+      setBrowserPlaying(true);
+      frame.hidden = false;
+      note.textContent = '';
+    }).catch(error => {
+      if (version === viewVersion) {
+        const message = error.name === 'TimeoutError' || error instanceof TypeError
+          ? 'The browser gateway could not be reached.' : error.message;
+        renderPreview(href, platform, version, message + ' ');
+      }
+    });
+  }
   function rememberOne(href, hint) {
     let url;
     try {url = new URL(href);} catch {return;}
@@ -193,6 +251,36 @@ Does NOT: Change playback, sign in to providers, or change saved links.
     removeButton.hidden = true;
     frame.removeAttribute('src');
     frame.removeAttribute('srcdoc');
+    frame.setAttribute('allow', 'fullscreen');
+    setBrowserPlaying(false);
+    browserWork = browserWork.then(closeBrowser).catch(() => {});
+  }
+
+  function renderPreview(href, platform, version, message = '') {
+    const content = destination(href, platform, Math.round(frame.parentElement.clientWidth));
+    frame.hidden = Boolean(content.help);
+    note.textContent = message + (content.help || (content.generic ? 'Public page preview. This service controls whether it can display here.' : ''));
+    if (content.page) {
+      frame.hidden = true;
+      note.textContent = message + 'Opening Facebook Page…';
+      fetch('/api/facebook-page-status?page=' + encodeURIComponent(content.page))
+        .then(response => response.json()).then(result => {
+          if (viewVersion !== version) return;
+          if (result.available === false) {
+            note.textContent = message + 'Facebook supplied no public Page preview for this address. Enter a public Facebook Page, post, or video link above.';
+            return;
+          }
+          frame.setAttribute('sandbox','allow-scripts allow-same-origin');
+          frame.src = content.src; frame.hidden = false;
+          note.textContent = message + 'Facebook public Page. If the preview is blank, enter a public post or video link above.';
+        }).catch(() => {if (version === viewVersion) note.textContent = message + 'Facebook could not be reached. Select View to reopen this Page.';});
+    } else if (content.src) {
+      frame.setAttribute('sandbox', content.generic ? 'allow-scripts' : 'allow-scripts allow-same-origin');
+      frame.src = content.src;
+    } else if (content.html) {
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.srcdoc = content.html;
+    }
   }
 
   function open(href, trigger, chosen) {
@@ -207,7 +295,6 @@ Does NOT: Change playback, sign in to providers, or change saved links.
     select.value = platform;
     recent.set(platform, href);
     showPanel();
-    const content = destination(href, platform, Math.round(frame.parentElement.clientWidth));
     clearFrame();
     activeHref = checked.href;
     removeButton.hidden = !saved.has(activeHref);
@@ -215,33 +302,11 @@ Does NOT: Change playback, sign in to providers, or change saved links.
     frame.title = platform + ' content';
     frame.dataset.platform = platform;
     form.hidden = false;
-    frame.hidden = Boolean(content.help);
-    note.textContent = content.help || (content.generic ? 'Public page preview. This service controls whether it can display here.' : '');
     field.value = href;
     savedSelect.value = saved.has(href) ? href : '';
     saveButton.textContent = saved.has(href) ? 'View' : 'Save and view';
-    if (content.page) {
-      const version = viewVersion;
-      frame.hidden = true;
-      note.textContent = 'Opening Facebook Page…';
-      fetch('/api/facebook-page-status?page=' + encodeURIComponent(content.page))
-        .then(response => response.json()).then(result => {
-          if (viewVersion !== version) return;
-          if (result.available === false) {
-            note.textContent = 'Facebook supplied no public Page preview for this address. Enter a public Facebook Page, post, or video link above.';
-            return;
-          }
-          frame.setAttribute('sandbox','allow-scripts allow-same-origin');
-          frame.src = content.src; frame.hidden = false;
-          note.textContent = 'Facebook public Page. If the preview is blank, enter a public post or video link above.';
-        }).catch(() => {if (version === viewVersion) note.textContent = 'Facebook could not be reached. Select View to reopen this Page.';});
-    } else if (content.src) {
-      frame.setAttribute('sandbox', content.generic ? 'allow-scripts' : 'allow-scripts allow-same-origin');
-      frame.src = content.src;
-    } else if (content.html) {
-      frame.setAttribute('sandbox', 'allow-scripts');
-      frame.srcdoc = content.html;
-    }
+    if (session && location.origin === radioOrigin) openBrowser(checked.href, platform, viewVersion);
+    else renderPreview(href, platform, viewVersion);
     title.focus({ preventScroll: true });
 
     return true;
@@ -249,9 +314,14 @@ Does NOT: Change playback, sign in to providers, or change saved links.
 
   panel.querySelector('#social-content-close').addEventListener('click', () => panel.close());
   panel.addEventListener('close', () => {
+    if (panel.open) return;
     clearFrame();
     panel.hidden = true;
     previousFocus?.focus({preventScroll:true});
+  });
+  window.addEventListener('pagehide', () => {
+    viewVersion++;
+    closeBrowser().catch(() => {});
   });
   removeButton.addEventListener('click', async () => {
     const href = activeHref;

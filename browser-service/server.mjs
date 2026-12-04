@@ -25,6 +25,7 @@ const profiles = createProfileRegistry(readFileSync(process.env.PROFILE_KEY_FILE
 const sessions = createSessions({config, profiles, runtime:createRuntime(config)});
 const auth = createSessionAuth();
 const gateway = createGateway({sessions,authenticate:auth.authenticate,browserOrigin:browserOrigin.origin});
+const expiredCookie = "__Host-cc-browser=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0";
 function reply(res,status,data,headers={}) {
   res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store",...headers});
   res.end(JSON.stringify(data));
@@ -38,6 +39,15 @@ async function body(req) {
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+function initialUrl(value) {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || value.length > 4096 || /[\s\x00-\x1f\x7f]/u.test(value))
+    throw Error("Invalid browser destination");
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.username || url.password || url.port)
+    throw Error("Invalid browser destination");
+  return url.href;
 }
 const server=http.createServer(async(req,res)=>{
   try {
@@ -57,17 +67,21 @@ const server=http.createServer(async(req,res)=>{
       if(req.headers.origin!==browserOrigin.origin && req.headers.origin!==config.radioOrigin)
         return reply(res,403,{error:"Invalid origin"});
       const data=await body(req);
+      const url=initialUrl(data.url);
       const identity=admission.admit(data.ticket);
       const slot=data.slot ?? profiles.createSlot();
-      const session=await sessions.open(identity,slot);
-      return reply(res,201,{slot:session.slot},{"Set-Cookie":auth.issue(identity.uidl,session.id)});
+      const session=await sessions.open(identity,slot,url);
+      return reply(res,201,{slot:session.slot,url},{"Set-Cookie":auth.issue(identity.uidl,session.id)});
     }
     if(path==="/_cc/close" && req.method==="POST") {
       if(req.headers.origin!==browserOrigin.origin && req.headers.origin!==config.radioOrigin) return reply(res,403,{error:"Invalid origin"});
-      const identity=auth.authenticate(req);
+      let identity;
+      try { identity=auth.authenticate(req); } catch {
+        return reply(res,200,{closed:true},{"Set-Cookie":expiredCookie});
+      }
       await sessions.close(identity.uidl,identity.sessionId);
       auth.revoke(identity.sessionId);
-      return reply(res,200,{closed:true},{"Set-Cookie":"__Host-cc-browser=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"});
+      return reply(res,200,{closed:true},{"Set-Cookie":expiredCookie});
     }
     if(path.startsWith("/_cc/")) return reply(res,404,{error:"Unknown route"});
     gateway.web(req,res);

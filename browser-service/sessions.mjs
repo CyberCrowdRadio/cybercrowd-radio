@@ -11,7 +11,7 @@ export function createSessions({config, profiles, runtime, clock = Date.now}) {
   const sessions = new Map();
   const occupied = new Map();
   let sweeping = false;
-  async function open(identity, slot) {
+  async function open(identity, slot, url) {
     const profile = profiles.resolve(identity.uidl, slot);
     if (occupied.has(profile.id)) throw new Error("Profile already in use");
     if (sessions.size >= config.maxSessions) throw new Error("Browser capacity reached");
@@ -20,7 +20,7 @@ export function createSessions({config, profiles, runtime, clock = Date.now}) {
     sessions.set(id, record);
     occupied.set(profile.id, id);
     try {
-      record.instance = await runtime.start(profile, id);
+      record.instance = await runtime.start(profile, id, url);
       record.state = "ready";
       record.touched = clock();
       return {id, slot};
@@ -41,7 +41,8 @@ export function createSessions({config, profiles, runtime, clock = Date.now}) {
   }
   async function close(uidl, id) {
     const record = sessions.get(id);
-    if (!record || record.uidl !== uidl) throw new Error("Browser session unavailable");
+    if (!record) return;
+    if (record.uidl !== uidl) throw new Error("Browser session unavailable");
     if (record.state === "starting" || record.state === "stopping")
       throw new Error("Browser session transition in progress");
     record.state = "stopping";
