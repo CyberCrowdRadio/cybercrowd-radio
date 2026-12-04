@@ -11,12 +11,14 @@ import {loadConfig} from "./config.mjs";
 import {createIdentityVerifier} from "./identity.mjs";
 import {createAdmission} from "./admission.mjs";
 import {createProfileRegistry} from "./profiles.mjs";
+import {assertProfileMount, profileRoot} from "./profile-storage.mjs";
 import {createRuntime} from "./runtime.mjs";
 import {createSessions} from "./sessions.mjs";
 import {createSessionAuth} from "./session-auth.mjs";
 import {createGateway} from "./gateway.mjs";
 
 const config = loadConfig();
+assertProfileMount(profileRoot);
 const browserOrigin = new URL(process.env.BROWSER_ORIGIN);
 if (browserOrigin.protocol !== "https:" || browserOrigin.href !== browserOrigin.origin+"/" ||
     browserOrigin.origin === config.radioOrigin) throw Error("Separate HTTPS browser origin required");

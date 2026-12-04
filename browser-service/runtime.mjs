@@ -1,16 +1,15 @@
 /*
 File repo: CyberCrowdRadio/cybercrowd-radio
 File name: browser-service/runtime.mjs
-Movements: Start and stop dedicated Chromium containers with private endpoints.
-Purpose: Execute individual browser sessions using persistent profile volumes.
-Does NOT: Expose public ports, encrypt volumes, or authenticate UIDL tickets.
+Purpose: Run individual browser sessions with private endpoints and encrypted profile storage.
 */
 import Docker from "dockerode";
 import {randomBytes} from "node:crypto";
 import https from "node:https";
 import {setTimeout as delay} from "node:timers/promises";
+import {prepareProfileDirectory} from "./profile-storage.mjs";
 
-export function createRuntime(config, docker = new Docker()) {
+export function createRuntime(config, docker = new Docker({socketPath: "/var/run/docker.sock"})) {
   async function stop(instance) {
     try {
       await docker.getContainer(instance.containerId).remove({force:true,v:false});
@@ -22,6 +21,7 @@ export function createRuntime(config, docker = new Docker()) {
     if (!/^[a-f0-9]{64}$/.test(sessionId) ||
         !/^cc-browser-profile-[a-f0-9]{64}$/.test(profile.volume))
       throw new Error("Invalid runtime identifiers");
+    const profileDirectory = await prepareProfileDirectory(profile.volume, docker);
     const password = randomBytes(32).toString("hex");
     const username = "browser";
     const env = ["PUID=1000", "PGID=1000", "CUSTOM_USER=" + username, "PASSWORD=" + password];
@@ -34,7 +34,7 @@ export function createRuntime(config, docker = new Docker()) {
       ExposedPorts:{"3001/tcp":{}},
       HostConfig:{
         PortBindings:{"3001/tcp":[{HostIp:"127.0.0.1",HostPort:""}]},
-        Binds:[profile.volume+":/config"],
+        Mounts:[{Type:"bind", Source:profileDirectory, Target:"/config", ReadOnly:false}],
         Memory:config.memoryBytes,
         NanoCpus:config.nanoCpus,
         ShmSize:1073741824,
