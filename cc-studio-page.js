@@ -19,41 +19,71 @@
   var sayBtn = document.getElementById("kineticSayBtn");
   var gongBtn = document.getElementById("gongBtn");
 
-  function setLive(on) {
-    if (goBtn) goBtn.hidden = on;
-    if (offBtn) offBtn.hidden = !on;
-    if (status) {
-      status.textContent = on
-        ? "ON AIR \u2014 you're broadcasting live from the studio."
-        : "Standby \u2014 paste your stream URL and hit GO LIVE.";
-      status.classList.toggle("live", on);
-    }
-  }
-
-  function saved() {
-    try { return localStorage.getItem(URL_KEY) || ""; }
-    catch (_) { return ""; }
-  }
-
+  // A playback URL is not evidence of a live ingest connection.
   if (url && saved()) url.value = saved();
-
   if (goBtn) goBtn.addEventListener("click", function () {
-    var u = ((url && url.value) || "").trim();
-    if (!u) {
-      if (status) status.textContent = "Paste your stream URL first.";
-      return;
-    }
-    try { localStorage.setItem(URL_KEY, u); } catch (_) {}
-    setLive(true);
+    if (status) status.textContent = "Broadcast ingest is not connected. Automated radio remains on air.";
   });
-
   if (offBtn) offBtn.addEventListener("click", function () {
-    try { localStorage.removeItem(URL_KEY); } catch (_) {}
-    if (url) url.value = "";
-    setLive(false);
+    if (window.CCRadioJacks) window.CCRadioJacks.killAll();
+    if (status) status.textContent = "Studio inputs disconnected.";
   });
+  if (status) status.textContent = "Standby — connect studio inputs below. Public broadcast ingest pending.";
 
-  setLive(!!saved());
+  function buildInputs() {
+    const jacks = window.CCRadioJacks;
+    if (!jacks || !status) return;
+    const panel = document.createElement("section");
+    panel.setAttribute("aria-label", "Studio input channels");
+    const heading=document.createElement("h3");heading.textContent="Studio input channels";panel.appendChild(heading);
+    const scan=document.createElement("button");scan.type="button";scan.className="btn btn-secondary";scan.textContent="Detect audio devices";panel.appendChild(scan);
+    const rows=document.createElement("div");panel.appendChild(rows);
+    const camera=document.createElement("select");camera.setAttribute("aria-label","Camera device");
+    const camBtn=document.createElement("button");camBtn.type="button";camBtn.className="btn btn-secondary";camBtn.textContent="Preview camera";
+    const preview=document.createElement("video");preview.autoplay=true;preview.muted=true;preview.playsInline=true;preview.style.maxWidth="100%";preview.hidden=true;
+    panel.append(camera,camBtn,preview);
+    let cameraStream=null, cameraPending=false, cameraGeneration=0;
+    const channelRows=[];
+    async function refresh() {
+      const devices=await jacks.devices();
+      for(const item of [...channelRows,{select:camera,kind:"videoinput"}]){
+        const selected=item.select.value;
+        item.select.replaceChildren(new Option("Default device",""));
+        devices.filter(d=>d.kind===item.kind).forEach((d,i)=>{if(d.deviceId)item.select.add(new Option(d.label||item.kind+" "+(i+1),d.deviceId));});
+        if(Array.from(item.select.options).some(o=>o.value===selected))item.select.value=selected;
+      }
+    }
+    function addChannel(name,label){
+      const row=document.createElement("fieldset");row.className="field";
+      const legend=document.createElement("legend");legend.textContent=label;
+      const select=document.createElement("select");select.setAttribute("aria-label",label+" device");select.add(new Option("Default device",""));
+      const plug=document.createElement("button");plug.type="button";plug.className="btn btn-secondary";plug.textContent="Connect";
+      const gain=document.createElement("input");gain.type="range";gain.min="0";gain.max="1";gain.step=".01";gain.value="1";gain.setAttribute("aria-label",label+" gain");
+      const meter=document.createElement("meter");meter.min=0;meter.max=1;meter.value=0;meter.setAttribute("aria-label",label+" signal");
+      const mute=document.createElement("button");mute.type="button";mute.className="btn btn-secondary";mute.textContent="Mute";mute.setAttribute("aria-pressed","false");
+      row.append(legend,select,plug,gain,mute,meter);rows.appendChild(row);
+      const item={select,kind:"audioinput",name,plug,meter,mute};channelRows.push(item);
+      plug.addEventListener("click",async()=>{
+        if(jacks.status()[name]){jacks.unplug(name);return;}
+        plug.disabled=true;
+        try{if(!await jacks.plug(name,select.value))throw new Error(jacks.lastError||"Input unavailable");jacks.volume(name,Number(gain.value));jacks.mute(name,mute.getAttribute("aria-pressed")==="true");await refresh();status.textContent=label+" connected — local capture only.";}
+        catch(e){status.textContent=e.message;}finally{plug.disabled=false;}
+      });
+      gain.addEventListener("input",()=>jacks.volume(name,Number(gain.value)));
+      mute.addEventListener("click",()=>{const on=mute.getAttribute("aria-pressed")!=="true";mute.setAttribute("aria-pressed",String(on));mute.textContent=on?"Unmute":"Mute";jacks.mute(name,on);});
+    }
+    [["mic","Microphone"],["turntable","Turntable 1"],["turntable2","Turntable 2"],["mixer","Bose T1 / audio interface"],["aux","Computer / auxiliary"]].forEach(([n,l])=>addChannel(n,l));
+    const add=document.createElement("button");add.type="button";add.className="btn btn-secondary";add.textContent="Add audio input";panel.appendChild(add);
+    let next=1;add.addEventListener("click",()=>{const n=next++;addChannel("extra"+n,"Additional input "+n);refresh().catch(e=>status.textContent=e.message);});
+    scan.addEventListener("click",async()=>{let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true});await refresh();status.textContent="Audio devices detected. Select and connect a jack.";}catch(e){status.textContent=e.message;}finally{if(stream)stream.getTracks().forEach(t=>t.stop());}});
+    function stopCamera(){cameraGeneration++;if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;preview.srcObject=null;preview.hidden=true;camBtn.textContent="Preview camera";}
+    camBtn.addEventListener("click",async()=>{if(cameraStream){stopCamera();return;}if(cameraPending)return;cameraPending=true;const generation=++cameraGeneration;try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:camera.value?{deviceId:{exact:camera.value}}:true});if(generation!==cameraGeneration){s.getTracks().forEach(t=>t.stop());return;}cameraStream=s;preview.srcObject=s;preview.hidden=false;camBtn.textContent="Disconnect camera";await refresh();status.textContent="Camera preview — not publicly broadcasting.";}catch(e){status.textContent=e.message;}finally{cameraPending=false;}});
+    status.insertAdjacentElement("afterend",panel);
+    const tick=setInterval(()=>{for(const r of channelRows){const on=!!jacks.status()[r.name];r.meter.value=jacks.meter(r.name);r.select.disabled=on;r.plug.textContent=on?"Disconnect":"Connect";}},150);
+    window.addEventListener("pagehide",()=>{clearInterval(tick);jacks.killAll();stopCamera();});
+    refresh().catch(()=>{});
+  }
+  buildInputs();
 
   function speak(text, done) {
     if (!("speechSynthesis" in window)) { done(); return; }
