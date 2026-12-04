@@ -75,9 +75,11 @@ Does NOT: Submit anything to a third-party account without the creator's action.
     const player = media;
     media = null;
     if (player) {
-      player.pause();
-      player.removeAttribute('src');
-      player.load();
+      if (player instanceof HTMLMediaElement) {
+        player.pause();
+        player.removeAttribute('src');
+        player.load();
+      }
       player.remove();
     }
     restoreRadio();
@@ -289,8 +291,42 @@ Does NOT: Submit anything to a third-party account without the creator's action.
   });
 
   play.addEventListener('click', async () => {
-    if (!selected?.mediaUrl || media) return;
+    if (!selected?.mediaUrl) return;
+    if (media instanceof HTMLIFrameElement) {
+      releaseMedia();
+      play.textContent = selected.live ? 'Watch live' : 'Play';
+      mediaStatus.textContent = '';
+      return;
+    }
+    if (media) return;
     const post = selected;
+    if (post.mediaType === 'video') {
+      let url;
+      try { url = new URL(post.mediaUrl); } catch {}
+      let id = null;
+      if (url?.protocol === 'https:' && !url.username && !url.password) {
+        if (url.hostname === 'youtu.be') id = url.pathname.split('/')[1];
+        else if (['youtube.com','www.youtube.com','m.youtube.com'].includes(url.hostname)) {
+          id = url.pathname === '/watch' ? url.searchParams.get('v') :
+            /^\/(shorts|live|embed)\//.test(url.pathname) ? url.pathname.split('/')[2] : null;
+        }
+      }
+      if (id && /^[A-Za-z0-9_-]{11}$/.test(id)) {
+        const frame = document.createElement('iframe');
+        frame.title = post.title;
+        frame.src = 'https://www.youtube-nocookie.com/embed/' + id;
+        frame.allow = 'encrypted-media; fullscreen; picture-in-picture';
+        frame.allowFullscreen = true;
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        frame.style.cssText = 'display:block;width:100%;aspect-ratio:16/9;min-height:200px;border:0;background:#000';
+        media = frame;
+        play.hidden = false;
+        play.textContent = 'Close video';
+        mediaStatus.textContent = 'Press play in the video. Use Radio Disconnect if you prefer video audio only. Some videos prohibit embedding.';
+        el('sourcePostMedia').append(frame);
+        return;
+      }
+    }
     const player = document.createElement(post.mediaType);
     player.controls = true;
     player.preload = 'none';
@@ -329,7 +365,7 @@ Does NOT: Submit anything to a third-party account without the creator's action.
   });
 
   document.addEventListener('play', event => {
-    if (event.target.matches?.('audio[data-cc-player]') && media && !media.paused) media.pause();
+    if (event.target.matches?.('audio[data-cc-player]') && media instanceof HTMLMediaElement && !media.paused) media.pause();
   }, true);
 
   end.addEventListener('click', async () => {
