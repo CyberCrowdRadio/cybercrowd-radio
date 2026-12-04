@@ -1,0 +1,15 @@
+# File repo: CyberCrowdRadio/cybercrowd-radio
+# File name: browser-service/Caddyfile
+# Movements: Configure public HTTPS and private gateway forwarding.
+# Purpose: Encrypt interactive browser traffic.
+# Does NOT: Provision DNS or install certificates manually.
+{$BROWSER_HOST} {
+    header {
+        Cache-Control "no-store"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+        Content-Security-Policy "frame-ancestors {$RADIO_ORIGIN}"
+        -X-Frame-Options
+    }
+    reverse_proxy 127.0.0.1:8088
+}
