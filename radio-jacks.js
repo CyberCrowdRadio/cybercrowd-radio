@@ -1,112 +1,89 @@
-/* Radio Jacks — audio input routing for Cybercrowd Radio.
- * Mic, turntable, aux. One file, one job: get audio IN.
- * DOES NOT: encode, stream, or broadcast. That's the next organ.
- * ONLY: capture local inputs and route them to a master output.
+/* Radio Jacks — device capture and mixed audio output only.
+ * Each jack selects a real browser-exposed input. No automatic speaker monitoring.
+ * Analog sources must first be connected to a compatible digital audio interface.
  */
-
 (function () {
   "use strict";
-
   const Jacks = {
-    ctx: null,
-    master: null,
-    inputs: {
-      mic: null,        // James's voice
-      turntable: null,  // vinyl
-      aux: null,        // phone, other
-    },
-    streams: {},
-
-    /* Init on user gesture (browser autoplay policy) */
+    ctx: null, master: null, output: null, monitor: null,
+    inputs: Object.assign(Object.create(null), {mic:null, turntable:null, aux:null}),
+    streams: Object.create(null), pending: new Map(),
     async init() {
-      if (this.ctx) return true;
-      try {
+      if (!this.ctx) {
         this.ctx = new (window.AudioContext || window.webkitAudioContext)();
         this.master = this.ctx.createGain();
-        this.master.gain.value = 1.0;
-        this.master.connect(this.ctx.destination);
-        return true;
-      } catch (e) {
-        console.error("Jacks init failed:", e);
-        return false;
+        this.output = this.ctx.createMediaStreamDestination();
+        this.monitor = this.ctx.createGain();
+        this.monitor.gain.value = 0;
+        this.master.connect(this.output);
+        this.master.connect(this.monitor);
+        this.monitor.connect(this.ctx.destination);
       }
+      await this.ctx.resume();
+      return true;
     },
-
-    /* Plug in a jack: 'mic', 'turntable', or 'aux' */
-    async plug(jackName) {
-      if (!this.ctx) await this.init();
-      if (this.inputs[jackName]) return true; // already plugged
-
-      try {
-        const constraints = {
-          audio: jackName === "mic"
-            ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-            : true
-        };
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        const source = this.ctx.createMediaStreamSource(stream);
-        const gain = this.ctx.createGain();
-        gain.gain.value = 1.0;
-        source.connect(gain);
-        gain.connect(this.master);
-
-        this.inputs[jackName] = { source, gain };
-        this.streams[jackName] = stream;
-        return true;
-      } catch (e) {
-        console.error(`Jack '${jackName}' failed:`, e);
-        return false;
-      }
+    async devices() {
+      if (!navigator.mediaDevices) throw new Error("Media devices unavailable");
+      return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput" || d.kind === "videoinput");
     },
-
-    /* Unplug a jack */
-    unplug(jackName) {
-      const input = this.inputs[jackName];
-      if (!input) return;
+    async plug(name, deviceId) {
+      if (!name || this.pending.has(name)) return false;
+      if (this.inputs[name]) return true;
+      const attempt = {};
+      this.pending.set(name, attempt);
+      let stream, source, gain;
       try {
-        input.source.disconnect();
-        input.gain.disconnect();
-        if (this.streams[jackName]) {
-          this.streams[jackName].getTracks().forEach(t => t.stop());
+        await this.init();
+        const audio = {echoCancellation:false, noiseSuppression:false, autoGainControl:false};
+        if (deviceId) audio.deviceId = {exact:deviceId};
+        stream = await navigator.mediaDevices.getUserMedia({audio,video:false});
+        if (this.pending.get(name) !== attempt) { stream.getTracks().forEach(t=>t.stop()); return false; }
+        const actualId = stream.getAudioTracks()[0].getSettings().deviceId;
+        if (actualId && Object.values(this.inputs).some(i=>i && i.deviceId===actualId)) {
+          throw new Error("This device is already connected to another jack. Use its hardware mixer or another input.");
         }
-      } catch (_) {}
-      this.inputs[jackName] = null;
-      this.streams[jackName] = null;
+        source=this.ctx.createMediaStreamSource(stream);
+        gain=this.ctx.createGain();
+        const analyser=this.ctx.createAnalyser();
+        analyser.fftSize=256;
+        source.connect(gain);
+        gain.connect(analyser);
+        analyser.connect(this.master);
+        this.inputs[name]={source,gain,analyser,deviceId:actualId,level:1,muted:false};
+        this.streams[name]=stream;
+        stream.getAudioTracks().forEach(t=>t.addEventListener("ended",()=>{if(this.streams[name]===stream)this.unplug(name);}));
+        return true;
+      } catch(e) {
+        if(source)source.disconnect();
+        if(gain)gain.disconnect();
+        if(stream)stream.getTracks().forEach(t=>t.stop());
+        this.lastError=e.message;
+        return false;
+      } finally { if(this.pending.get(name)===attempt)this.pending.delete(name); }
     },
-
-    /* Set jack volume 0.0 - 1.0 */
-    volume(jackName, level) {
-      const input = this.inputs[jackName];
-      if (input && this.ctx) {
-        input.gain.gain.setTargetAtTime(
-          Math.max(0, Math.min(1, level)),
-          this.ctx.currentTime, 0.01
-        );
-      }
+    unplug(name) {
+      this.pending.delete(name);
+      const input=this.inputs[name];
+      if(input){input.source.disconnect();input.gain.disconnect();input.analyser.disconnect();}
+      if(this.streams[name])this.streams[name].getTracks().forEach(t=>t.stop());
+      this.inputs[name]=null;
+      delete this.streams[name];
     },
-
-    /* Mute/unmute a jack */
-    mute(jackName, muted) {
-      const input = this.inputs[jackName];
-      if (input && this.ctx) {
-        input.gain.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, 0.01);
-      }
+    apply(name) {
+      const i=this.inputs[name];
+      if(i)i.gain.gain.setTargetAtTime(i.muted?0:i.level,this.ctx.currentTime,0.01);
     },
-
-    /* What's plugged in */
-    status() {
-      return {
-        mic: !!this.inputs.mic,
-        turntable: !!this.inputs.turntable,
-        aux: !!this.inputs.aux,
-      };
+    volume(name,level) {const i=this.inputs[name];if(i&&Number.isFinite(Number(level))){i.level=Math.max(0,Math.min(1,Number(level)));this.apply(name);}},
+    mute(name,muted) {const i=this.inputs[name];if(i){i.muted=!!muted;this.apply(name);}},
+    meter(name) {
+      const i=this.inputs[name];if(!i)return 0;
+      const a=new Float32Array(i.analyser.fftSize);i.analyser.getFloatTimeDomainData(a);
+      return Math.min(1,Math.sqrt(a.reduce((s,v)=>s+v*v,0)/a.length));
     },
-
-    /* Kill everything */
-    killAll() {
-      ["mic", "turntable", "aux"].forEach(j => this.unplug(j));
-    }
+    getStream() {return this.output?this.output.stream:null;},
+    setMonitor(on) {if(this.monitor)this.monitor.gain.setTargetAtTime(on?1:0,this.ctx.currentTime,0.01);},
+    status() {return Object.fromEntries(Object.entries(this.inputs).map(([name,i])=>[name,!!i]));},
+    killAll() {for(const name of new Set([...Object.keys(this.inputs),...this.pending.keys()]))this.unplug(name);this.setMonitor(false);}
   };
-
-  window.CCRadioJacks = Jacks;
+  window.CCRadioJacks=Jacks;
 })();
