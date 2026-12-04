@@ -1,0 +1,23 @@
+# File repo: CyberCrowdRadio/cybercrowd-radio
+# File name: browser-service/compose.yaml
+# Movements: Define an isolated remote Chromium container for operator testing.
+# Purpose: Establish interactive browser execution separate from radio.
+# Does NOT: Expose a public endpoint or implement multi-user UIDL sessions.
+services:
+  chromium:
+    image: lscr.io/linuxserver/chromium:latest
+    restart: unless-stopped
+    shm_size: 1gb
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      CUSTOM_USER: "${BROWSER_USER:?Set BROWSER_USER}"
+      PASSWORD: "${BROWSER_PASSWORD:?Set BROWSER_PASSWORD}"
+    ports:
+      - "127.0.0.1:3443:3001"
+    volumes:
+      - browser-profile:/config
+    mem_limit: 3g
+    cpus: 2
+volumes:
+  browser-profile:
