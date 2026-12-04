@@ -42,6 +42,17 @@ async function body(req) {
 const server=http.createServer(async(req,res)=>{
   try {
     const path=new URL(req.url,browserOrigin).pathname;
+    if (path === "/_cc/admit" || path === "/_cc/close") {
+      if (req.headers.origin === config.radioOrigin) {
+        res.setHeader("Access-Control-Allow-Origin",config.radioOrigin);
+        res.setHeader("Access-Control-Allow-Credentials","true");
+        res.setHeader("Vary","Origin");
+        if (req.method === "OPTIONS") {
+          res.writeHead(204,{"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type","Cache-Control":"no-store"});
+          return res.end();
+        }
+      }
+    }
     if(path==="/_cc/admit" && req.method==="POST") {
       if(req.headers.origin!==browserOrigin.origin && req.headers.origin!==config.radioOrigin)
         return reply(res,403,{error:"Invalid origin"});
@@ -52,7 +63,7 @@ const server=http.createServer(async(req,res)=>{
       return reply(res,201,{slot:session.slot},{"Set-Cookie":auth.issue(identity.uidl,session.id)});
     }
     if(path==="/_cc/close" && req.method==="POST") {
-      if(req.headers.origin!==browserOrigin.origin) return reply(res,403,{error:"Invalid origin"});
+      if(req.headers.origin!==browserOrigin.origin && req.headers.origin!==config.radioOrigin) return reply(res,403,{error:"Invalid origin"});
       const identity=auth.authenticate(req);
       await sessions.close(identity.uidl,identity.sessionId);
       auth.revoke(identity.sessionId);
