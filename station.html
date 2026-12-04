@@ -29,6 +29,7 @@
       <a href="shows.html">Shows</a>
       <a href="station.html">Listen</a>
       <a href="easel.html">Station Cameras</a>
+      <a href="#stationPalm" data-open-palm>My Palm</a>
       <a href="uidl.html">My account</a>
       <a href="https://www.gofundme.com/f/help-build-independent-radio-cybercrowd" target="_blank" rel="noopener">GoFundMe</a>
       <a href="#" class="signupDoor">Sign up</a>
@@ -54,6 +55,7 @@
       <a href="shows.html">Shows</a>
       <a href="station.html">Listen</a>
       <a href="easel.html">Station Cameras</a>
+      <a href="#stationPalm" data-open-palm>My Palm</a>
       <a href="uidl.html">My account</a>
       <a href="https://www.gofundme.com/f/help-build-independent-radio-cybercrowd" target="_blank" rel="noopener">GoFundMe</a>
       <a href="#" class="signupDoor">Sign up</a>
@@ -135,43 +137,31 @@
     </details>
     <script defer src="/cc-station-captions.js"></script>
 
-    <details id="stationFacebook" style="max-width:500px;margin:16px auto;padding:0 12px">
-      <summary class="btn btn-secondary" style="cursor:pointer">Facebook</summary>
-      <div id="stationFacebookPage" style="margin-top:12px"></div>
-      <button type="button" class="btn btn-secondary" id="stationFacebookClose">Close</button>
+    <!-- Original CyberCrowd Palm: same-origin workspace, independent of the radio receiver. -->
+    <details id="stationPalm" style="width:100%;max-width:1100px;margin:16px auto;padding:0 12px;box-sizing:border-box">
+      <summary class="btn btn-secondary" style="cursor:pointer">Open My Palm · World map</summary>
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 0">
+        <button type="button" class="btn btn-secondary" id="stationPalmHome">Palm home</button>
+        <button type="button" class="btn btn-secondary" id="stationPalmClose">Close Palm</button>
+      </div>
+      <iframe id="stationPalmFrame" title="CyberCrowd Palm workspace" style="display:block;width:100%;height:75vh;min-height:360px;border:1px solid #49646d;border-radius:8px;background:#08161c" referrerpolicy="same-origin"></iframe>
     </details>
     <script>
-      (function () {
-        const viewer = document.getElementById("stationFacebook");
-        const page = document.getElementById("stationFacebookPage");
-        const close = document.getElementById("stationFacebookClose");
-        viewer.addEventListener("toggle", function () {
-          if (!viewer.open) {
-            page.replaceChildren();
-            return;
-          }
-          if (page.childElementCount) return;
-          const width = Math.min(500, Math.max(180, Math.floor(page.clientWidth)));
-          const settings = new URLSearchParams({
-            href: "https://www.facebook.com/cybercrowd.net",
-            tabs: "timeline",
-            width: String(width),
-            height: "560",
-            show_facepile: "false",
-            adapt_container_width: "true"
-          });
-          const frame = document.createElement("iframe");
-          frame.title = "Facebook Page";
-          frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
-          frame.setAttribute("allow", "autoplay 'none'");
-          frame.style.cssText = "display:block;width:100%;height:560px;border:0;margin:0 auto 12px";
-          frame.src = "https://www.facebook.com/plugins/page.php?" + settings;
-          page.append(frame);
+      (function(){
+        const panel=document.getElementById('stationPalm');
+        const frame=document.getElementById('stationPalmFrame');
+        function home(){frame.src='/palm.html';}
+        panel.addEventListener('toggle',function(){
+          if(panel.open&&!frame.hasAttribute('src'))home();
         });
-        close.addEventListener("click", function () {
-          viewer.open = false;
-          page.replaceChildren();
-          viewer.querySelector("summary").focus();
+        document.getElementById('stationPalmHome').addEventListener('click',home);
+        document.getElementById('stationPalmClose').addEventListener('click',function(){
+          panel.open=false;panel.querySelector('summary').focus();
+        });
+        document.querySelectorAll('[data-open-palm]').forEach(function(link){
+          link.addEventListener('click',function(event){
+            event.preventDefault();panel.open=true;panel.scrollIntoView({block:'start'});
+          });
         });
       })();
     </script>
