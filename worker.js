@@ -316,6 +316,26 @@ export default {
       }
       return jsonResp({ error: 'no station id found' }, 404);
     }
+    if (url.pathname === '/station-video-catalog' && request.method === 'GET') {
+      // Public music videos are separate from the audio rotation.
+      const tracks = await getRotation(env);
+      const videos = new Map();
+      let cursor;
+      do {
+        const page = await env.MEDIA.list({prefix:'music-videos/',cursor,limit:1000});
+        for (const item of page.objects) if (item.key.endsWith('.mp4')) videos.set(item.key,item);
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor);
+      return jsonResp(tracks.flatMap(t=>{
+        const video = videos.get('music-videos/'+t.key.slice(MUSIC_PREFIX.length)+'.mp4');
+        return video ? [{key:t.key,revision:t.revision,title:t.title,url:'/station-music-video?key='+encodeURIComponent(video.key)+'&revision='+encodeURIComponent(video.etag)}] : [];
+      }));
+    }
+    if (url.pathname === '/station-music-video' && request.method === 'GET') {
+      const key=url.searchParams.get('key'), revision=url.searchParams.get('revision');
+      if (!key || !key.startsWith('music-videos/') || !key.endsWith('.mp4') || !revision) return new Response('Not found',{status:404});
+      return streamTrackKey(request,env,key,revision);
+    }
     if (url.pathname === '/tracks') {
       // Full track list for sequential playback.
       var allTracks = await getRotation(env);
