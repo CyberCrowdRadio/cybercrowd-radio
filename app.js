@@ -420,7 +420,7 @@
   }
   if (modeAIDJ) modeAIDJ.addEventListener("click", () => switchMode("aidj"));
   if (modeStraight) modeStraight.addEventListener("click", () => switchMode("straight"));
-  if (modeLive) modeLive.addEventListener("click", () => switchMode("live"));
+  // Studio capture owns modeLive; it is wired by cc-studio-page.js.
 
   /* Song ratings: A=Like, B=Hate, C=Background. Kinetic announces results on air. */
   const RATE_KEY = "ccr-ratings";
