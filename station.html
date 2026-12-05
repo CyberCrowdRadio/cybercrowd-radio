@@ -133,6 +133,16 @@
       </div>
     </section>
 
+    <section id="stationMusicVideo" hidden aria-label="Now playing music video" style="width:100%;max-width:900px;margin:16px auto;padding:0 12px;box-sizing:border-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <h3 id="stationMusicVideoTitle">Music video</h3>
+        <button type="button" id="stationMusicVideoClose" class="btn btn-secondary">Hide video</button>
+      </div>
+      <video id="stationMusicVideoPlayer" muted playsinline preload="metadata" style="display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#000;border-radius:8px"></video>
+    </section>
+    <button type="button" id="stationMusicVideoEnable" class="btn btn-secondary" hidden>Enable music videos</button>
+    <script defer src="/cc-station-video.js?v=1"></script>
+
     <details id="stationCaptions" style="max-width:500px;margin:16px auto;padding:0 12px">
       <summary class="btn btn-secondary" style="cursor:pointer">CC · Song lyrics</summary>
       <p id="stationCaptionLine" style="min-height:2em;text-align:center;font-size:1.2em;white-space:pre-line"></p>
