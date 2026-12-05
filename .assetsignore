@@ -6,3 +6,6 @@ wrangler.jsonc
 worker.js
 honor-share.js
 source-posts-worker.js
+forum-worker.js
+member-forum.test.mjs
+member-forum-launch.md
