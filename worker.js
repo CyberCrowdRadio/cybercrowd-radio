@@ -4,6 +4,7 @@
 
 import { honorShare } from "./honor-share.js";
 import { serveSourcePosts } from "./source-posts-worker.js";
+import { watchSession, serveWatched, retiredPublicVideo } from "./watch-gate.js";
 
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000; /* verification links live 24h */
 
@@ -316,25 +317,31 @@ export default {
       }
       return jsonResp({ error: 'no station id found' }, 404);
     }
-    if (url.pathname === '/station-video-catalog' && request.method === 'GET') {
-      // Public music videos are separate from the audio rotation.
-      const tracks = await getRotation(env);
-      const videos = new Map();
-      let cursor;
-      do {
-        const page = await env.MEDIA.list({prefix:'music-videos/',cursor,limit:1000});
-        for (const item of page.objects) if (item.key.endsWith('.mp4')) videos.set(item.key,item);
-        cursor = page.truncated ? page.cursor : undefined;
-      } while (cursor);
-      return jsonResp(tracks.flatMap(t=>{
-        const video = videos.get('music-videos/'+t.key.slice(MUSIC_PREFIX.length)+'.mp4');
-        return video ? [{key:t.key,revision:t.revision,title:t.title,url:'/station-music-video?key='+encodeURIComponent(video.key)+'&revision='+encodeURIComponent(video.etag)}] : [];
-      }));
+    if (url.pathname === '/watch/session') return watchSession(request,env);
+    if (url.pathname === '/station-video-catalog' || url.pathname === '/station-music-video') return retiredPublicVideo();
+    if (url.pathname === '/watch/catalog' && request.method === 'GET') {
+      return serveWatched(request, env, async () => {
+        const tracks = await getRotation(env), videos = new Map();
+        let cursor;
+        do {
+          const page = await env.MEMBERS.list({prefix:'paid-watch-v1/music-videos/',cursor,limit:1000});
+          for (const item of page.objects) if (item.key.endsWith('.mp4')) videos.set(item.key,item);
+          cursor = page.truncated ? page.cursor : undefined;
+        } while (cursor);
+        return jsonResp(tracks.flatMap(t=>{
+          const key='paid-watch-v1/music-videos/'+t.key.slice(MUSIC_PREFIX.length)+'.mp4';
+          const video=videos.get(key);
+          return video?[{key:t.key,revision:t.revision,title:t.title,url:'/watch/video?key='+encodeURIComponent(key)+'&revision='+encodeURIComponent(video.etag)}]:[];
+        }));
+      });
     }
-    if (url.pathname === '/station-music-video' && request.method === 'GET') {
-      const key=url.searchParams.get('key'), revision=url.searchParams.get('revision');
-      if (!key || !key.startsWith('music-videos/') || !key.endsWith('.mp4') || !revision) return new Response('Not found',{status:404});
-      return streamTrackKey(request,env,key,revision);
+    if (url.pathname === '/watch/video' && request.method === 'GET') {
+      return serveWatched(request, env, () => {
+        const key=url.searchParams.get('key'),revision=url.searchParams.get('revision');
+        if(!key||!key.startsWith('paid-watch-v1/music-videos/')||!key.endsWith('.mp4')||!revision)
+          return new Response('Not found',{status:404});
+        return streamTrackKey(request, {MEDIA:env.MEMBERS}, key, revision);
+      });
     }
     if (url.pathname === '/tracks') {
       // Full track list for sequential playback.
