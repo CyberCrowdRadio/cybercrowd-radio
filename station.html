@@ -13,7 +13,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='8' width='84' height='84' rx='6' fill='%231a120b' stroke='%23c9a227' stroke-width='5'/><circle cx='50' cy='50' r='22' fill='none' stroke='%23c9a227' stroke-width='4'/><circle cx='50' cy='50' r='5' fill='%23a93226'/></svg>" />
 <!-- The wall is the plaque now: no session, the plaque stands over the playing station. ENTER is not access to the controls. -->
 </head>
-<body>
+<body data-optional-listener-signup>
   <a class="skip" href="#listen">Skip to the player</a>
 
   <!-- ============ TOP BAR ============ -->
@@ -130,6 +130,16 @@
             <button class="rate-btn" id="rateBg" style="display:none" aria-label="Just background">C · Background</button>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section id="listenerJoin" aria-labelledby="listenerJoinTitle" style="max-width:620px;margin:16px auto;padding:12px 16px;box-sizing:border-box">
+      <h2 id="listenerJoinTitle">Listening is free. Join the conversation.</h2>
+      <p>Confirm your email to join listener chat. You can keep listening while you sign up.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <a href="#signupOverlay" class="btn btn-primary signupDoor">Create an account</a>
+        <a href="#signupOverlay" class="btn btn-secondary signinDoor">Sign in</a>
+        <a href="/membership" class="btn btn-secondary">See membership · $3.99/month</a>
       </div>
     </section>
 
@@ -299,7 +309,7 @@
   <script src="cc-membership.js"></script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   <script src="cc-authority.js"></script>
-  <script src="cc-signup-overlay.js?v=account-setup"></script>
+  <script src="cc-signup-overlay.js?v=listener-join"></script>
   <script src="cc-play-live.js"></script>
   <script src="cc-eq-engine.js"></script>
   <script src="cc-eq-rail.js"></script>
@@ -328,9 +338,10 @@
   </script>
 
   <!-- Signup Overlay (audio keeps playing underneath) -->
-  <div id="signupOverlay" role="dialog" aria-modal="true" aria-label="Sign up or sign in to enter" style="display:grid;pointer-events:auto;position:fixed;inset:0;overflow-y:auto;overscroll-behavior:contain;z-index:2147483000;background:rgba(0,0,0,0.38);backdrop-filter:blur(2px);align-items:safe center;padding:20px;box-sizing:border-box;">
+  <div id="signupOverlay" role="dialog" aria-modal="true" aria-label="Sign up or sign in" style="display:none;pointer-events:auto;position:fixed;inset:0;overflow-y:auto;overscroll-behavior:contain;z-index:2147483000;background:rgba(0,0,0,0.38);backdrop-filter:blur(2px);align-items:safe center;padding:20px;box-sizing:border-box;">
     <div style="width:100%;max-width:420px;box-sizing:border-box;margin:20px auto;background:rgba(10,10,10,0.78);border:3px solid #c9a227;border-radius:16px;padding:30px 25px;position:relative;pointer-events:auto;">
       
+      <button type="button" id="listenerKeepListening" class="btn btn-secondary" style="min-height:44px">Keep listening</button>
       <p id="signupProgress" role="status" style="font-size:1.25rem;font-weight:bold;color:#ffd700;">Step 1 of 3 — Your email</p>
       <p id="signupTimeNote" role="status" style="color:#fff;font-size:1.1rem;line-height:1.5;"></p>
       <!-- Step 1: Email -->
