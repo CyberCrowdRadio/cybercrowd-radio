@@ -27,6 +27,7 @@
   function report(s){if(status)status.textContent=s;}
   function stop(message){
     generation++;clearInterval(timer);timer=null;authorized=false;
+    if(window.CCStudioTheme)window.CCStudioTheme.end();
     const r=recorder;recorder=null;
     if(r&&r.state!=="inactive")r.stop();
     const w=socket;socket=null;if(w)w.close();
@@ -73,6 +74,7 @@
         try{
           if(stationStudio&&window.CCStream){receiverWasPlaying=window.CCStream.isPlaying();window.CCStream.pause();}
           r.start(250);report("Studio audio sending — verify on a separate listener.");goBtn.hidden=true;
+          if(window.CCStudioTheme)window.CCStudioTheme.begin().catch(e=>report("Opening theme failed: "+e.message));
           if(modeLive){modeLive.setAttribute("aria-pressed","true");modeLive.classList.add("is-active");}
         }catch(e){stop(e.message);}
       };
