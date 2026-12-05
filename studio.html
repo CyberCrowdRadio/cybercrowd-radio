@@ -70,6 +70,17 @@
           <button id="goLiveBtn" class="btn btn-primary btn-lg">GO LIVE</button>
           <button id="goOffAirBtn" class="btn btn-secondary" hidden>GO OFF AIR</button>
         </p>
+        <fieldset id="studioTheme" class="field">
+          <legend>Theme song</legend>
+          <label for="themeFile">Choose your own audio file</label>
+          <input id="themeFile" type="file" accept="audio/*,.m4a,.mp3,.wav,.ogg" />
+          <p id="themeName">No theme selected</p>
+          <label><input id="themeOpening" type="checkbox" /> Play theme when going live</label>
+          <label><input id="themeLoop" type="checkbox" /> Repeat during intermission</label>
+          <p><button id="themePlay" type="button" class="btn btn-primary" disabled>PLAY THEME</button>
+          <button id="themeStop" type="button" class="btn btn-secondary" disabled>STOP THEME</button></p>
+          <p id="themeStatus" role="status">Choose a recording you have permission to broadcast.</p>
+        </fieldset>
         <a class="btn btn-secondary" href="/channels?compose=live#sourcePosts">Publish an I’m Live post</a>
         <p class="signal-state" id="studioStatus" aria-live="polite">Standby — connect your studio inputs.</p>
         <div class="field">
@@ -103,7 +114,8 @@
   <script src="config.js"></script>
   <script src="adworm.js"></script>
   <script src="radio-jacks.js"></script>
-  <script src="cc-studio-page.js"></script>
+  <script src="studio-theme.js?v=1"></script>
+  <script src="cc-studio-page.js?v=theme-1"></script>
   <script src="cc-page.js"></script>
 </body>
 </html>
