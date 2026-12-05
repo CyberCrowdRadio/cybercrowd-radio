@@ -120,9 +120,10 @@
           <div class="mode-switch" role="group" aria-label="Broadcast mode">
             <button class="mode-btn is-active" id="modeAIDJ" style="display:none" aria-pressed="true">AI DJ</button>
             <button class="mode-btn" id="modeStraight" style="display:none" aria-pressed="false">STRAIGHT R2</button>
-            <button class="mode-btn" id="modeLive" style="display:none" aria-pressed="false">GO LIVE</button>
+            <button class="mode-btn" id="modeLive" style="display:none" aria-pressed="false" aria-controls="stationStudio">GO LIVE</button>
           </div>
           <p><button class="mode-btn" id="thunderBtn" style="display:none" aria-pressed="false" title="Mark this song as thunderous — AI stays quiet on the intro next time">THUNDER</button> <button class="mode-btn" id="fadeBtn" style="display:none" aria-pressed="false" title="Mark this song so the DJ talks over its abrupt ending and introduces the next song">FADE</button> <button class="mode-btn" id="skipBtn" style="display:none" aria-pressed="false" title="Fade this song out and go to the next chosen song">SKIP</button></p>
+          <section id="stationStudio" hidden aria-label="Live studio controls"><button id="goLiveBtn" type="button" class="btn btn-primary">Start broadcast</button> <button id="goOffAirBtn" type="button" class="btn btn-secondary" hidden>GO OFF AIR</button><p id="studioStatus" aria-live="polite">Connect an input to broadcast.</p></section>
           <p><button class="btn btn-secondary" id="shareBtn">Share the station</button></p>
           <div class="rate-song" role="group" aria-label="Rate this song">
             <button class="rate-btn" id="rateLike" style="display:none" aria-label="Like this song">A · Like</button>
@@ -268,7 +269,7 @@
 
   <script src="config.js"></script>
   <script src="cc-stream.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=studio-live-1"></script>
   <script src="announcer.js"></script>
   <script src="playlist.js"></script>
   <script src="dj-sequence.js"></script>
@@ -302,6 +303,8 @@
   <script src="cc-eq-display.js"></script>
   <script src="cc-eq-popup.js"></script>
   <script src="cc-eq-fader-design.js"></script>
+  <script src="radio-jacks.js"></script>
+  <script src="cc-studio-page.js?v=station-live-1"></script>
   <script>
     document.querySelectorAll('.signupDoor').forEach(function(a) {
       a.addEventListener('click', function(e) {
