@@ -21,6 +21,9 @@
 
   // The studio sends the mixed capture stream, never the receiver password.
   let socket=null, recorder=null, generation=0, timer=null, authorized=false;
+  const modeLive=document.getElementById("modeLive"), stationStudio=document.getElementById("stationStudio");
+  if(modeLive&&stationStudio)modeLive.addEventListener("click",()=>{stationStudio.hidden=false;stationStudio.scrollIntoView({block:"nearest"});});
+  let receiverWasPlaying=false;
   function report(s){if(status)status.textContent=s;}
   function stop(message){
     generation++;clearInterval(timer);timer=null;authorized=false;
@@ -29,6 +32,8 @@
     const w=socket;socket=null;if(w)w.close();
     if(goBtn){goBtn.disabled=false;goBtn.hidden=false;}
     if(offBtn)offBtn.hidden=true;
+    if(modeLive){modeLive.setAttribute("aria-pressed","false");modeLive.classList.remove("is-active");}
+    if(receiverWasPlaying&&window.CCStream){receiverWasPlaying=false;Promise.resolve(window.CCStream.play()).catch(()=>{});}
     report(message);
   }
   if(url){url.disabled=true;url.value="https://studio.cybercrowdradio.com";}
@@ -65,14 +70,19 @@
           ws.send(ev.data);
         };
         r.onerror=()=>{if(id===generation)stop("Audio encoder failed.");};
-        try{r.start(250);report("Studio audio sending — verify on a separate listener.");goBtn.hidden=true;}catch(e){stop(e.message);}
+        try{
+          if(stationStudio&&window.CCStream){receiverWasPlaying=window.CCStream.isPlaying();window.CCStream.pause();}
+          r.start(250);report("Studio audio sending — verify on a separate listener.");goBtn.hidden=true;
+          if(modeLive){modeLive.setAttribute("aria-pressed","true");modeLive.classList.add("is-active");}
+        }catch(e){stop(e.message);}
       };
       ws.onerror=()=>{if(id===generation)stop("Studio connection failed.");};
       ws.onclose=e=>{if(id===generation)stop(e.code===1008?"Radio owner authorization denied.":e.code===1013?"Studio is occupied.":"Studio disconnected — automated radio resumes.");};
     }catch(e){if(id===generation)stop(e.message);}
   });
   if(offBtn)offBtn.addEventListener("click",()=>stop("Studio disconnected — automated radio resumes."));
-  window.addEventListener("pagehide",()=>stop("Studio disconnected."));
+  for(const name of ["modeAIDJ","modeStraight"]){const btn=document.getElementById(name);if(btn)btn.addEventListener("click",()=>{if(socket){receiverWasPlaying=false;stop("Studio disconnected — automated radio resumes.");}},true);}
+  window.addEventListener("pagehide",()=>{receiverWasPlaying=false;stop("Studio disconnected.");});
   report("Standby — connect studio audio, then GO LIVE.");
   function buildInputs() {
     const jacks = window.CCRadioJacks;
