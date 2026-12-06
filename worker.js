@@ -4,6 +4,7 @@
 
 import { honorShare } from "./honor-share.js";
 import { serveSourcePosts } from "./source-posts-worker.js";
+import { creatorMedia } from "./creator-media-worker.js";
 
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000; /* verification links live 24h */
 
@@ -291,6 +292,7 @@ async function facebookPageStatus(request, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if(url.pathname === "/api/creator-media") return creatorMedia(request,env,url);
     if (/^\/(?:post\/[^/]+|api\/source-posts(?:\/[^/]+)?)$/.test(url.pathname)) {
       return serveSourcePosts(request, env, url);
     }
