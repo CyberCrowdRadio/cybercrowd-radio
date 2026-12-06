@@ -20,7 +20,12 @@
   var gongBtn = document.getElementById("gongBtn");
 
   // The studio sends the mixed capture stream, never the receiver password.
-  let socket=null, recorder=null, generation=0, timer=null, authorized=false;
+  let socket=null, recorder=null, generation=0, timer=null, authorized=false, ownerReady=false;
+  const identity=document.getElementById("handleText");
+  const lamp=document.getElementById("onairText");
+  const initialSession=localStorage.getItem("ccr-session");
+  const inputStatus=document.getElementById("studioInputStatus");
+  const reportInput=s=>{if(inputStatus)inputStatus.textContent=s;};
   const modeLive=document.getElementById("modeLive"), stationStudio=document.getElementById("stationStudio");
   if(modeLive&&stationStudio)modeLive.addEventListener("click",()=>{stationStudio.hidden=false;stationStudio.scrollIntoView({block:"nearest"});});
   let receiverWasPlaying=false;
@@ -31,7 +36,8 @@
     const r=recorder;recorder=null;
     if(r&&r.state!=="inactive")r.stop();
     const w=socket;socket=null;if(w)w.close();
-    if(goBtn){goBtn.disabled=false;goBtn.hidden=false;}
+    if(goBtn){goBtn.disabled=!ownerReady;goBtn.hidden=false;}
+    if(lamp)lamp.textContent="STANDBY";
     if(offBtn)offBtn.hidden=true;
     if(modeLive){modeLive.setAttribute("aria-pressed","false");modeLive.classList.remove("is-active");}
     if(receiverWasPlaying&&window.CCStream){receiverWasPlaying=false;Promise.resolve(window.CCStream.play()).catch(()=>{});}
@@ -39,14 +45,16 @@
   }
   if(url){url.disabled=true;url.value="https://studio.cybercrowdradio.com";}
   if(goBtn)goBtn.addEventListener("click",async()=>{
-    if(socket)return;
+    if(socket||!ownerReady||goBtn.disabled)return;
+    goBtn.disabled=true;
     const session=localStorage.getItem("ccr-session");
     const jacks=window.CCRadioJacks;
-    if(!session){report("Sign in as radio owner first.");return;}
-    if(!jacks||!Object.values(jacks.status()).some(Boolean)){report("Connect an audio input first.");return;}
-    if(!window.MediaRecorder){report("This browser cannot encode live audio.");return;}
+    if(!session){stop("Sign in as radio owner first.");return;}
+    if(!jacks){stop("Audio mixer unavailable.");return;}
+    if(!Object.values(jacks.status()).some(Boolean)){report("Connecting microphone…");if(!await jacks.plug("mic","")){stop(jacks.lastError||"Microphone permission required.");return;}}
+    if(!window.MediaRecorder){stop("This browser cannot encode live audio.");return;}
     const mime=["audio/webm;codecs=opus","audio/ogg;codecs=opus","audio/mp4"].find(t=>MediaRecorder.isTypeSupported(t));
-    if(!mime){report("No supported audio encoding on this browser.");return;}
+    if(!mime){stop("No supported audio encoding on this browser.");return;}
     const id=++generation;goBtn.disabled=true;if(offBtn)offBtn.hidden=false;
     try{
       await jacks.init();
@@ -63,7 +71,9 @@
       },500);
       ws.onopen=()=>{if(id===generation)ws.send(session);};
       ws.onmessage=e=>{
-        if(id!==generation||e.data!=="AUTHORIZED"||authorized)return;
+        if(id!==generation)return;
+        if(e.data==="ON_AIR"){if(lamp)lamp.textContent="ON AIR";report("Studio receiver connected — broadcasting.");return;}
+        if(e.data!=="AUTHORIZED"||authorized)return;
         authorized=true;
         r.ondataavailable=ev=>{
           if(id!==generation||!ev.data.size)return;
@@ -73,7 +83,7 @@
         r.onerror=()=>{if(id===generation)stop("Audio encoder failed.");};
         try{
           if(stationStudio&&window.CCStream){receiverWasPlaying=window.CCStream.isPlaying();window.CCStream.pause();}
-          r.start(250);report("Studio audio sending — verify on a separate listener.");goBtn.hidden=true;
+          r.start(250);if(lamp)lamp.textContent="SENDING";report("Audio sending — receiver confirmation pending.");goBtn.hidden=true;
           if(window.CCStudioTheme)window.CCStudioTheme.begin().catch(e=>report("Opening theme failed: "+e.message));
           if(modeLive){modeLive.setAttribute("aria-pressed","true");modeLive.classList.add("is-active");}
         }catch(e){stop(e.message);}
@@ -85,7 +95,9 @@
   if(offBtn)offBtn.addEventListener("click",()=>stop("Studio disconnected — automated radio resumes."));
   for(const name of ["modeAIDJ","modeStraight"]){const btn=document.getElementById(name);if(btn)btn.addEventListener("click",()=>{if(socket){receiverWasPlaying=false;stop("Studio disconnected — automated radio resumes.");}},true);}
   window.addEventListener("pagehide",()=>{receiverWasPlaying=false;stop("Studio disconnected.");});
-  report("Standby — connect studio audio, then GO LIVE.");
+  if(goBtn)goBtn.disabled=true;
+  report("Checking your existing account…");
+  (async()=>{try{if(!initialSession)throw Error("Sign in on the radio page first.");const a=await window.CCAuthority.ask("/api/session",{session:initialSession});if(!a.success||!a.uidl)throw Error("Verified account with UIDL required.");if(identity)identity.textContent=a.stageName||"Signed in";const label=document.getElementById("studioOwnerName");if(label)label.textContent=a.stageName||"Studio";const b=await window.CCAuthority.ask("/api/channel-projects",{session:initialSession,action:"studio-authorize"});if(localStorage.getItem("ccr-session")!==initialSession)throw Error("Account changed. Reload studio.");if(!b.studioAuthorized)throw Error(b.error||"Station owner authorization unavailable.");ownerReady=true;goBtn.disabled=false;report("Ready — GO LIVE connects the microphone automatically.");}catch(e){report(e.message);}})();
   function buildInputs() {
     const jacks = window.CCRadioJacks;
     if (!jacks || !status) return;
@@ -122,7 +134,7 @@
       plug.addEventListener("click",async()=>{
         if(jacks.status()[name]){jacks.unplug(name);return;}
         plug.disabled=true;
-        try{if(!await jacks.plug(name,select.value))throw new Error(jacks.lastError||"Input unavailable");jacks.volume(name,Number(gain.value));jacks.mute(name,mute.getAttribute("aria-pressed")==="true");await refresh();status.textContent=label+" connected — ready for studio mix.";}
+        try{if(!await jacks.plug(name,select.value))throw new Error(jacks.lastError||"Input unavailable");jacks.volume(name,Number(gain.value));jacks.mute(name,mute.getAttribute("aria-pressed")==="true");await refresh();reportInput(label+" connected — ready for studio mix.");}
         catch(e){status.textContent=e.message;}finally{plug.disabled=false;}
       });
       gain.addEventListener("input",()=>jacks.volume(name,Number(gain.value)));
@@ -134,7 +146,7 @@
     scan.addEventListener("click",async()=>{let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true});await refresh();status.textContent="Audio devices detected. Select and connect a jack.";}catch(e){status.textContent=e.message;}finally{if(stream)stream.getTracks().forEach(t=>t.stop());}});
     function stopCamera(){cameraGeneration++;if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;preview.srcObject=null;preview.hidden=true;camBtn.textContent="Preview camera";}
     camBtn.addEventListener("click",async()=>{if(cameraStream){stopCamera();return;}if(cameraPending)return;cameraPending=true;const generation=++cameraGeneration;try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:camera.value?{deviceId:{exact:camera.value}}:true});if(generation!==cameraGeneration){s.getTracks().forEach(t=>t.stop());return;}cameraStream=s;preview.srcObject=s;preview.hidden=false;camBtn.textContent="Disconnect camera";await refresh();status.textContent="Camera preview — not publicly broadcasting.";}catch(e){status.textContent=e.message;}finally{cameraPending=false;}});
-    status.insertAdjacentElement("afterend",panel);
+    document.getElementById("studioInputs").appendChild(panel);
     const tick=setInterval(()=>{for(const r of channelRows){const on=!!jacks.status()[r.name];r.meter.value=jacks.meter(r.name);r.select.disabled=on;r.plug.textContent=on?"Disconnect":"Connect";}},150);
     window.addEventListener("pagehide",()=>{clearInterval(tick);jacks.killAll();stopCamera();});
     refresh().catch(()=>{});
