@@ -143,11 +143,22 @@
     <button type="button" id="stationMusicVideoEnable" class="btn btn-secondary" hidden>Enable music videos</button>
     <script defer src="/cc-station-video.js?v=1"></script>
 
-    <details id="stationCaptions" style="max-width:500px;margin:16px auto;padding:0 12px">
-      <summary class="btn btn-secondary" style="cursor:pointer">CC · Song lyrics</summary>
-      <p id="stationCaptionLine" style="min-height:2em;text-align:center;font-size:1.2em;white-space:pre-line"></p>
+    <style>
+      #stationCaptions {max-width:680px;margin:1rem auto;padding:0 12px;color:white}
+      #stationCaptions summary {cursor:pointer;list-style:none;text-align:center;padding:18px;border:2px solid #e1b753;border-radius:10px;background:#221806;color:#ffdf7f;font:bold 1.5rem system-ui}
+      #stationCaptions[open] summary {background:#ffd76b;color:#211805}
+      #stationCaptions[open] .karaoke-note {display:inline-block;animation:karaoke-hop .5s ease 2}
+      #stationCaptions .lyric-board {padding:16px;background:#090909;border:1px solid #8b702c;text-align:center;overflow-wrap:anywhere}
+      .lyric-board p {margin:.3em 0;white-space:pre-line;font:600 clamp(1.2rem,4vw,1.75rem)/1.4 system-ui}
+      #stationCaptionLine {color:#ffd76b}
+      @keyframes karaoke-hop {50% {transform:translateY(-7px) rotate(-12deg)}}
+      @media(prefers-reduced-motion:reduce){#stationCaptions[open] .karaoke-note{animation:none}}
+    </style>
+    <details id="stationCaptions">
+      <summary><span class="karaoke-note" aria-hidden="true">♫</span> Karaoke</summary>
+      <div class="lyric-board"><p id="stationCaptionLine"></p><p id="stationCaptionNext"></p></div>
     </details>
-    <script defer src="/cc-station-captions.js"></script>
+    <script defer src="/cc-station-captions.js?v=karaoke-1"></script>
 
     <!-- Original CyberCrowd Palm: same-origin workspace, independent of the radio receiver. -->
     <details id="stationPalm" style="width:100%;max-width:1100px;margin:16px auto;padding:0 12px;box-sizing:border-box">

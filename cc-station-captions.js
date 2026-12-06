@@ -2,6 +2,11 @@
   "use strict";
   const panel = document.querySelector("#stationCaptions");
   const output = document.querySelector("#stationCaptionLine");
+  const next = document.querySelector("#stationCaptionNext");
+  function render(current, upcoming = "") {
+    if (output.textContent !== current) output.textContent = current;
+    if (next && next.textContent !== upcoming) next.textContent = upcoming;
+  }
   const edges = [100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300];
   const bands = edges.length - 1;
   let records, timer, analyser, source, bins, spectrum, controller;
@@ -44,7 +49,7 @@
     const player = window.CCPlayerAudio;
     if (!player || player.paused || player.readyState < 2) {
       release();
-      output.textContent = "Waiting for radio audio.";
+      render("Waiting for radio audio.");
       return;
     }
     const time = player.currentTime;
@@ -53,32 +58,33 @@
       history = [];
       epoch++;
       lastSearch = -Infinity;
-      locked = null;
-      output.textContent = "";
-      return;
+      if (!locked) { render("Listening for the song…"); return; }
     }
     const prior = history.at(-1);
-    if (prior && (time <= prior.time || time - prior.time > 0.7)) {
+    if (prior && (time < prior.time || time - prior.time > 0.7)) {
       history = [];
       epoch++;
       lastSearch = -Infinity;
-      locked = null;
+      if (time < prior.time) locked = null;
     }
-    history.push({time, levels});
+    if (levels) history.push({time, levels});
     if (history.length > 16) history.shift();
     if (history.length >= 12 && !busy && time - lastSearch >= 0.8) {
       busy = true;
       lastSearch = time;
       worker.postMessage({samples: history, epoch});
     }
-    if (locked && time - locked.time > 2) locked = null;
+    if (locked && locked.frame * 2756 / 44100 + time - locked.time >= locked.duration) locked = null;
     if (!locked) {
-      output.textContent = history.length < 12 ? "Listening for the song…" : "Listening for a captioned recording…";
+      render(history.length < 12 ? "Listening for the song…" : "Listening for a captioned recording…");
       return;
     }
     const position = locked.frame * 2756 / 44100 + time - locked.time;
-    const cue = records[locked.key].cues.find(([start, end]) => position >= start && position < end);
-    output.textContent = cue ? cue[2] : "";
+    const cues = records[locked.key].cues;
+    const upcoming = cues.findIndex(([start]) => start > position);
+    const cue = cues[upcoming < 0 ? cues.length - 1 : upcoming - 1];
+    render(cue && position < cue[1] ? cue[2] : "", cues[upcoming]?.[2]);
+
   }
 
   panel.addEventListener("toggle", async () => {
@@ -88,12 +94,12 @@
     worker?.terminate();
     busy = false;
     release();
-    output.textContent = "";
+    render("");
     if (!panel.open) return;
     try {
       if (!records) {
         controller = new AbortController();
-        output.textContent = "Loading captions…";
+        render("Loading captions…");
         const response = await fetch("/station-captions.json", {signal: controller.signal, cache: "no-cache"});
         if (!response.ok) throw new Error();
         const data = await response.json();
@@ -103,19 +109,22 @@
       worker = new Worker("/cc-caption-match.js");
       worker.onmessage = ({data}) => {
         busy = false;
-        if (current === generation && data.epoch === epoch) locked = data.match;
+        if (current === generation && data.epoch === epoch && data.match) {
+          const record = records[data.match.key];
+          locked = {...data.match, duration: atob(record.fingerprint).length / bands * 2756 / 44100};
+        }
       };
       worker.onerror = () => {
         clearInterval(timer);
         release();
         worker.terminate();
-        output.textContent = "Caption matching is unavailable.";
+        render("Caption matching is unavailable.");
       };
       worker.postMessage({records});
       tick();
       timer = setInterval(tick, 250);
     } catch (_) {
-      if (current === generation) output.textContent = "Captions are unavailable.";
+      if (current === generation) render("Captions are unavailable.");
     }
   });
 })();
