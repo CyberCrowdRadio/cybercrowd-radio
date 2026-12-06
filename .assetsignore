@@ -6,3 +6,6 @@ wrangler.jsonc
 worker.js
 honor-share.js
 source-posts-worker.js
+watch-gate.js
+watch-gate.test.mjs
+watch-launch.md
