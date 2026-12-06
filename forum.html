@@ -1,0 +1,34 @@
+<!doctype html>
+<!--
+File repo: CyberCrowdRadio/cybercrowd-radio
+File name: forum.html
+Movements: Add the member forum screen and existing account links.
+Purpose: Give members a place to make suggestions, discuss, and track decisions.
+Does NOT: Start playback or take payment.
+-->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Member Forum | CyberCrowd Radio</title>
+<link rel="stylesheet" href="/cc-forum.css"><script defer src="/cc-forum.js"></script></head>
+<body><header><a href="/station">← Back to CyberCrowd Radio</a></header>
+<main><h1>Member Forum</h1><p>Tell us what works, what needs fixing, and what you’d add. See what the station decides and why.</p>
+<p id="forum-status" role="status" aria-live="polite">Checking forum access…</p>
+<nav id="forum-access" hidden><a href="/station">Sign in at the station</a> <a href="/membership">Membership</a></nav>
+<section id="forum-list" hidden aria-labelledby="forum-list-title">
+  <form id="forum-create"><h2>Suggest a change</h2>
+  <label for="topic-title">Short title</label><input id="topic-title" name="title" maxlength="100" required>
+  <label for="topic-body">What would you change, and why?</label><textarea id="topic-body" name="body" rows="5" maxlength="2000" required></textarea>
+  <button type="submit">Post suggestion</button></form>
+  <h2 id="forum-list-title">Suggestions</h2><ul id="forum-topics"></ul><button id="forum-more" type="button" hidden>More suggestions</button>
+</section>
+<section id="forum-thread" hidden aria-labelledby="forum-title">
+ <button id="forum-back" type="button">← All suggestions</button>
+ <h2 id="forum-title" tabindex="-1"></h2><p id="forum-meta"></p><p id="forum-body"></p>
+ <p id="forum-decision" hidden></p>
+ <form id="forum-owner" hidden><h3>Record the station’s decision</h3>
+ <label for="decision-state">Status</label><select id="decision-state" name="status">
+ <option>Open</option><option>Under review</option><option>Planned</option><option>Done</option><option>Not now</option></select>
+ <label for="decision-why">Explain why</label><textarea id="decision-why" name="why" maxlength="600" required rows="3"></textarea>
+ <button type="submit">Save decision</button></form>
+ <h3>Discussion</h3><ol id="forum-replies"></ol>
+ <form id="forum-reply"><label for="reply-body">Add your input</label><textarea id="reply-body" name="body" maxlength="1000" required rows="4"></textarea><button type="submit">Post reply</button></form>
+</section></main></body></html>
