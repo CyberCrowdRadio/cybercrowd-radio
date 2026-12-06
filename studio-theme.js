@@ -31,7 +31,7 @@ file.addEventListener("change",async()=>{const f=file.files[0];if(!f)return;if(!
 opening.addEventListener("change",async()=>{try{if(db&&accountScope&&owner===key()){const saved=await access("readonly",s=>s.get(accountScope));if(saved)await access("readwrite",s=>s.put({...saved,opening:opening.checked},accountScope));}}catch(_){}});
 play.addEventListener("click",()=>{if(!window.CCStudioTheme.isBroadcasting){say("Use GO LIVE first, or enable opening theme.");return;}start(loop.checked).catch(e=>say(e.message));});
 stop.addEventListener("click",()=>{halt();say("Theme stopped — live inputs continue.");});
-window.CCStudioTheme={isBroadcasting:false,hasOpening:()=>!!buffer&&opening.checked&&owner===key(),active:()=>!!source,begin:async()=>{window.CCStudioTheme.isBroadcasting=true;if(opening.checked&&buffer)await start(false);},end:()=>{window.CCStudioTheme.isBroadcasting=false;halt();}};
+window.CCStudioTheme={loadRecording:async(blob,label)=>{if(!owner||owner!==key())throw Error('Sign in first.');if(!await load(blob,label))throw Error('Theme selection cancelled.');},isBroadcasting:false,hasOpening:()=>!!buffer&&opening.checked&&owner===key(),active:()=>!!source,begin:async()=>{window.CCStudioTheme.isBroadcasting=true;if(opening.checked&&buffer)await start(false);},end:()=>{window.CCStudioTheme.isBroadcasting=false;halt();}};
 window.addEventListener("pagehide",()=>window.CCStudioTheme.end());
 window.addEventListener("storage",e=>{if(e.key==="ccr-session"&&owner!==key()){window.CCStudioTheme.end();buffer=null;play.disabled=true;say("Account changed. Reload studio.");}});
 })();
