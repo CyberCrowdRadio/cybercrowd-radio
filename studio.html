@@ -70,6 +70,20 @@
           <button id="goLiveBtn" class="btn btn-primary btn-lg">GO LIVE</button>
           <button id="goOffAirBtn" class="btn btn-secondary" hidden>GO OFF AIR</button>
         </p>
+        <section id="creatorLibrary" aria-label="My media library">
+          <h3>MY LIBRARY</h3>
+          <label for="libraryChannel">Channel</label>
+          <select id="libraryChannel"><option value="">My primary channel</option></select>
+          <div class="field"><label for="libraryAudio">Upload audio from my device</label>
+          <input id="libraryAudio" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac"></div>
+          <div class="field"><label for="libraryVideo">Upload video from my device</label>
+          <input id="libraryVideo" type="file" accept="video/mp4,video/webm,video/ogg"></div>
+          <p>Select both files together to pair the audio and video of one recording, or select either file alone.</p>
+          <button id="libraryUpload" type="button" class="btn btn-primary" disabled>UPLOAD TO MY LIBRARY</button>
+          <p id="libraryStatus" role="status">Opening your private library…</p>
+          <div id="libraryList"></div>
+          <video id="libraryPreview" controls playsinline hidden style="max-width:100%;width:100%"></video>
+        </section>
         <fieldset id="studioTheme" class="field">
           <legend>Theme song</legend>
           <label for="themeFile">Choose your own audio file</label>
@@ -114,7 +128,9 @@
   <script src="config.js"></script>
   <script src="adworm.js"></script>
   <script src="radio-jacks.js"></script>
-  <script src="studio-theme.js?v=1"></script>
+  <script src="cc-authority.js"></script>
+  <script src="studio-theme.js?v=2"></script>
+  <script src="studio-library.js?v=1"></script>
   <script src="cc-studio-page.js?v=theme-1"></script>
   <script src="cc-page.js"></script>
 </body>
