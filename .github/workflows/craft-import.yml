@@ -1,0 +1,47 @@
+name: Craft upstream import
+on:
+  push:
+    branches: [craft-import-test]
+    paths: ['.github/workflows/craft-import.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [filmcraft, soundcraft]
+    steps:
+      - name: Download and verify official browser release
+        env:
+          APP: ${{ matrix.app }}
+          VERSION: '0.21.0'
+        run: |
+          set -euo pipefail
+          mkdir -p import
+          cd import
+          base="https://github.com/storytold/$APP/releases/download/v$VERSION"
+          archive="$APP-web-$VERSION.zip"
+          curl --fail --location --retry 3 "$base/$archive" -o "$archive"
+          curl --fail --location --retry 3 "$base/SHA256SUMS.txt" -o SHA256SUMS.txt
+          grep -E " [*]?$archive$" SHA256SUMS.txt > selected.sha256
+          sha256sum -c selected.sha256
+          unzip -t "$archive"
+          python3 - "$archive" <<'PY'
+          import sys, zipfile, pathlib, stat
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for entry in z.infolist():
+                  p=pathlib.PurePosixPath(entry.filename)
+                  assert not p.is_absolute() and '..' not in p.parts and not stat.S_ISLNK(entry.external_attr >> 16)
+              assert any(n.endswith('.wasm') for n in z.namelist()), 'No WebAssembly module'
+              assert any(n.endswith('index.html') for n in z.namelist()), 'No browser entry point'
+          PY
+      - name: Preserve verified upstream archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-verified-browser
+          path: import/
+          retention-days: 7
