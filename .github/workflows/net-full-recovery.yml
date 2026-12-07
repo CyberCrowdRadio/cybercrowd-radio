@@ -1,0 +1,107 @@
+name: Full NET deployed source recovery
+on:
+  push:
+    branches: [open-source-salvage]
+    paths: ['.github/workflows/net-full-recovery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate exact historical inventory
+        run: |
+          mkdir -p recovery/files
+          base64 -d recovery-inventory/net-paths.txt.gz.b64 | gzip -d > recovery/historical-paths.txt
+          echo 'da4d4dff46dfc339593132a03e0cfa3f0498342b5cb11e2494656e2b2041d837  recovery/historical-paths.txt' | sha256sum -c -
+          test "$(wc -l < recovery/historical-paths.txt)" = 1073
+      - name: Recover known public static assets and references
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures as cf, urllib.request, urllib.parse, urllib.error, hashlib, pathlib, json, re, time, collections, threading
+          base='https://cybercrowd-net.pages.dev/'
+          host=urllib.parse.urlsplit(base).hostname
+          root=pathlib.Path('recovery/files')
+          paths=pathlib.Path('recovery/historical-paths.txt').read_text().splitlines()
+          # Only fetch historical file URLs, not API actions, login routes, or arbitrary hosts.
+          class LocalRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,headers,newurl):
+                  if urllib.parse.urlsplit(newurl).hostname != host:
+                      raise ValueError('external redirect')
+                  return super().redirect_request(req,fp,code,msg,headers,newurl)
+          opener=urllib.request.build_opener(LocalRedirect)
+          allowed={'.js','.mjs','.ts','.tsx','.html','.css','.json','.md','.txt','.py','.toml','.yaml','.yml','.xml','.j','.svg','.png','.jpg','.jpeg','.webp','.gif','.ico','.woff','.woff2','.wasm','.map'}
+          lock=threading.Lock()
+          def retrieve(path):
+              rec={'path':path}
+              p=pathlib.PurePosixPath(path)
+              if p.is_absolute() or '..' in p.parts or any(part.startswith('.') for part in p.parts) or (p.suffix.lower() not in allowed and p.name not in {'LICENSE','NOTICE','README','Dockerfile'}):
+                  return dict(rec,status='excluded',reason='nonstatic or hidden path')
+              url=base+urllib.parse.quote(path,safe='/')
+              rec['url']=url
+              for attempt in range(3):
+                  try:
+                      time.sleep(.35)
+                      req=urllib.request.Request(url,headers={'User-Agent':'CyberCrowd-owner-recovery/1.0','Accept-Encoding':'identity'})
+                      with opener.open(req,timeout=15) as res:
+                          data=res.read(20_000_001)
+                          ct=res.headers.get('Content-Type','')
+                          final=res.geturl()
+                          rec.update(content_type=ct,final_url=final,http_status=res.status)
+                      if len(data)>20_000_000: raise ValueError('asset exceeds 20MB')
+                      if not data: raise ValueError('empty response')
+                      if p.suffix.lower()!='.html' and ('text/html' in ct.lower() or re.match(rb'\s*(?:<!doctype\s+html|<html\b)',data[:1024],re.I)):
+                          raise ValueError('HTML fallback instead of original file')
+                      if p.suffix.lower()=='.json': json.loads(data)
+                      if re.search(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:sk_live_|ghp_|github_pat_|xox[baprs]-)[A-Za-z0-9_-]{15,}|AKIA[A-Z0-9]{16}',data):
+                          return dict(rec,status='excluded',reason='possible embedded credential; retrieve privately after review')
+                      dest=root/p
+                      dest.parent.mkdir(parents=True,exist_ok=True)
+                      dest.write_bytes(data)
+                      return dict(rec,status='retrieved',bytes=len(data),sha256=hashlib.sha256(data).hexdigest())
+                  except urllib.error.HTTPError as e:
+                      rec['http_status']=e.code
+                      if e.code in (429,500,502,503,504) and attempt<2:
+                          time.sleep(3*(attempt+1));continue
+                      return dict(rec,status='unverified',reason='HTTP '+str(e.code))
+                  except (TimeoutError,urllib.error.URLError) as e:
+                      if attempt<2: time.sleep(attempt+1);continue
+                      return dict(rec,status='unverified',reason=str(e))
+                  except Exception as e:
+                      return dict(rec,status='unverified',reason=str(e))
+          with cf.ThreadPoolExecutor(max_workers=6) as pool:
+              results=list(pool.map(retrieve,paths))
+          # Detect repeated HTML responses (SPA fallback, error templates, or genuine aliases).
+          counts=collections.Counter(r['sha256'] for r in results if r['status']=='retrieved' and r['path'].endswith('.html'))
+          for r in results:
+              if r['status']=='retrieved' and r['path'].endswith('.html') and counts[r['sha256']]>1:
+                  r['review']='identical HTML at multiple paths; verify alias or fallback before reuse'
+          pathlib.Path('recovery/manifest.json').write_text(json.dumps(results,indent=2,ensure_ascii=False))
+          counts=collections.Counter(r['status'] for r in results)
+          print('Inventory result:',dict(counts))
+          print('Bytes retrieved:',sum(r.get('bytes',0) for r in results))
+          pathlib.Path('recovery/summary.json').write_text(json.dumps(dict(counts),indent=2))
+          PY
+      - name: Verify retained bytes and inventory coverage
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, hashlib
+          records=json.loads(pathlib.Path('recovery/manifest.json').read_text())
+          assert len(records)==1073
+          for r in records:
+              if r['status']=='retrieved':
+                  assert hashlib.sha256((pathlib.Path('recovery/files')/r['path']).read_bytes()).hexdigest()==r['sha256']
+          assert any(r['path']=='sync-core.js' and r['status']=='retrieved' for r in records)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NET-full-recovery
+          path: recovery/
+          retention-days: 30
+          if-no-files-found: error
