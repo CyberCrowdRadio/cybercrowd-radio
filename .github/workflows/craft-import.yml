@@ -45,3 +45,52 @@ jobs:
           name: ${{ matrix.app }}-verified-browser
           path: import/
           retention-days: 7
+      - name: Install Chromium test runner
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Execute original browser app
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          set -euo pipefail
+          mkdir -p extracted evidence
+          unzip -q import/*.zip -d extracted
+          root="$(dirname "$(find extracted -name index.html -print -quit)")"
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$root" > evidence/server.log 2>&1 &
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import fs from 'node:fs';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+          const results=[];
+          try {
+            for(const [mode,viewport] of [['desktop',{width:1280,height:800}],['mobile',{width:412,height:915}]]){
+              const page=await browser.newPage({viewport,isMobile:mode==='mobile',hasTouch:mode==='mobile'});
+              const errors=[],wasm=[],failed=[];
+              page.on('pageerror',e=>errors.push(e.message));
+              page.on('requestfailed',r=>failed.push(r.url()+': '+r.failure()?.errorText));
+              page.on('response',r=>{if(r.url().includes('.wasm'))wasm.push({url:r.url(),status:r.status()});});
+              await page.addInitScript(()=>{
+                window.__wasmSuccess=0;
+                for(const key of ['instantiate','instantiateStreaming']){
+                  const original=WebAssembly[key];
+                  if(original)WebAssembly[key]=async function(...args){const value=await original.apply(this,args);window.__wasmSuccess++;return value;};
+                }
+              });
+              await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded'});
+              await page.waitForFunction(()=>window.__wasmSuccess>0,{},{timeout:60000}).catch(()=>{});
+              await page.screenshot({path:'evidence/'+mode+'.png'});
+              const state=await page.evaluate(()=>({title:document.title,wasmInstances:window.__wasmSuccess,canvas:document.querySelectorAll('canvas').length,bodyWidth:document.body.scrollWidth,viewport:innerWidth}));
+              results.push({mode,state,errors,wasm,failed});
+              await page.close();
+            }
+          } finally {await browser.close();fs.writeFileSync('evidence/results.json',JSON.stringify(results,null,2));console.log(JSON.stringify(results));}
+          if(results.length!==2||results.some(r=>!r.state.wasmInstances||r.errors.length))process.exitCode=1;
+          JS
+      - name: Save browser test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-browser-test
+          path: evidence/
+          retention-days: 7
