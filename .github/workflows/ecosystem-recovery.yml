@@ -1,0 +1,97 @@
+name: Expanded ecosystem public recovery
+on:
+  push:
+    branches: [open-source-salvage]
+    paths: ['.github/workflows/ecosystem-recovery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Recover public source and record service availability
+        run: |
+          python3 - <<'PY'
+          import pathlib, urllib.request, urllib.error, urllib.parse, json, hashlib, re, concurrent.futures, collections, gzip, base64, time
+          root=pathlib.Path('ecosystem-recovery')
+          root.mkdir(exist_ok=True)
+          core=pathlib.Path('recovery-inventory/core-paths.txt').read_text().splitlines()
+          net=gzip.decompress(base64.b64decode(pathlib.Path('recovery-inventory/net-paths.txt.gz.b64').read_bytes())).decode().splitlines()
+          assert len(core)==188 and len(net)==1073
+          names='cybercrowd-core cybercrowd-net cybercrowd-auth cybercrowd-create-account uidl-user-identification-digital-landing core-comptroller-logic cybermessenger cyberservices cyberledgersubsystem cyberservicedeliverysubstrate-cases cyberworld-osar-operationalstateanchorrecord cybershop cybercrowd-metadata-center blast-radius-control cybercity cryptocurefinancial-ccf broken-silence-b8bb agent-commerce-discovery markdown-for-agents webmcp-injector mcp-server-card oauth-discovery oauth-protected-resource api-catalog agent-skills-discovery robots-txt-content-signal'.split()
+          inactive=set(names[17:])
+          hosts={n: n+'.cybercrowd.workers.dev' for n in names if n not in inactive and n not in ('cybercrowd-net','cybercrowd-auth')}
+          hosts['cybercrowd-net']='cybercrowd-net.pages.dev'
+          hosts['cybercrowd-metadata-center']='mdc.cybercrowd.net'
+          hosts['broken-silence-b8bb']='retenrecords.com'
+          allowed={'.js','.mjs','.ts','.tsx','.md','.txt','.json','.css','.html','.py','.toml','.map'}
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect)
+          jobs=[]
+          for n,h in hosts.items():
+              jobs.append((n,h,'','service'))
+              if n!='cybercrowd-net':
+                  for p in ['worker.js.map','index.js.map','router.js.map','worker.js','index.js','router.js']:
+                      jobs.append((n,h,p,'candidate'))
+          for p in core:
+              jobs.append(('cybercrowd-core','cybercrowd-net.pages.dev',p,'historical-core'))
+          # Retry NET source paths only on their original public deployment.
+          for p in net:
+              if pathlib.PurePosixPath(p).suffix.lower() in allowed:
+                  jobs.append(('cybercrowd-net','cybercrowd-net.pages.dev',p,'historical-net'))
+          def probe(j):
+              n,h,p,kind=j
+              r=dict(application=n,host=h,path=p,kind=kind)
+              pp=pathlib.PurePosixPath(p)
+              if kind!='service' and (pp.is_absolute() or '..' in pp.parts or any(x.startswith('.') for x in pp.parts) or pp.suffix.lower() not in allowed or any(x.lower() in ('functions','api','admin','auth') for x in pp.parts)):
+                  return dict(r,status='excluded',reason='not a public static source path')
+              url='https://'+h+'/'+urllib.parse.quote(p,safe='/')
+              try:
+                  time.sleep(.25)
+                  with opener.open(urllib.request.Request(url,headers={'User-Agent':'CyberCrowd-owner-recovery/2.0','Accept-Encoding':'identity'}),timeout=12) as res:
+                      b=res.read(5_000_001); ct=res.headers.get('Content-Type','').lower()
+                      r.update(http=res.status,content_type=ct,bytes=len(b),sha256=hashlib.sha256(b).hexdigest())
+                  if kind=='service': return dict(r,status='service-response')
+                  if not b or len(b)>5_000_000: return dict(r,status='unverified',reason='empty or oversized')
+                  if re.search(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:sk_live_|ghp_|github_pat_|xox[baprs]-)[A-Za-z0-9_-]{15,}|AKIA[A-Z0-9]{16}',b):
+                      return dict(r,status='excluded',reason='possible credential')
+                  if pp.suffix=='.map':
+                      d=json.loads(b)
+                      if not isinstance(d,dict) or d.get('version')!=3 or not isinstance(d.get('sources'),list): raise ValueError('not a source map')
+                      r['embedded_sources']=sum(isinstance(x,str) for x in (d.get('sourcesContent') or []))
+                  elif pp.suffix in ('.js','.ts','.mjs','.tsx'):
+                      if 'javascript' not in ct and 'typescript' not in ct and not re.search(rb'\b(?:import|export|function|const|class|var|let)\s',b): raise ValueError('not identifiable source')
+                      if re.match(rb'\s*(?:<!doctype\s+html|<html\b)',b,re.I): raise ValueError('HTML fallback')
+                  elif pp.suffix=='.json': json.loads(b)
+                  elif pp.suffix=='.html':
+                      if not re.search(rb'<(?:html|!doctype)\b',b[:2048],re.I): raise ValueError('not HTML')
+                  elif kind=='historical-core':
+                      return dict(r,status='candidate-only',reason='cross-repository path match requires provenance')
+                  if kind=='historical-core': return dict(r,status='candidate-only',reason='cross-repository path match requires provenance')
+                  if kind=='candidate' and pp.suffix!='.map' and 'javascript' not in ct and 'typescript' not in ct: raise ValueError('not served as script')
+                  dest=root/'files'/n/p
+                  dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(b)
+                  assert hashlib.sha256(dest.read_bytes()).hexdigest()==r['sha256']
+                  return dict(r,status='retrieved-public-candidate')
+              except urllib.error.HTTPError as e: return dict(r,status='unavailable',http=e.code)
+              except Exception as e: return dict(r,status='unverified',reason=type(e).__name__)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool: results=list(pool.map(probe,jobs))
+          for n in names:
+              if n not in hosts: results.append(dict(application=n,status='no-public-source-route-established'))
+          (root/'manifest.json').write_text(json.dumps(results,indent=2))
+          counts=collections.Counter(r['status'] for r in results)
+          print('RESULTS',dict(counts))
+          print('SOURCE MAPS',[(r['application'],r['path'],r.get('embedded_sources')) for r in results if r['status']=='retrieved-public-candidate' and r['path'].endswith('.map')])
+          print('APPLICATIONS',len(names),'CORE PATHS',len(core),'NET PATHS',len(net))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ecosystem-public-recovery
+          path: ecosystem-recovery/
+          retention-days: 30
