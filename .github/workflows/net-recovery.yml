@@ -1,0 +1,54 @@
+name: Recover deployed NET assets
+on:
+  push:
+    branches: [open-source-salvage]
+    paths: ['.github/workflows/net-recovery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Retrieve public deployed assets without executing them
+        run: |
+          mkdir -p recovery/files
+          python3 - <<'PY'
+          import urllib.request, urllib.parse, hashlib, pathlib, json, re, time
+          base='https://cybercrowd-net.pages.dev/'
+          paths='''sync-core.js sync-channel.js sync-continuity.js sync-heartbeat.js sync-signal.js sync-surface.js sync-grid.js sync-harmonics.js sync-topology.js sync-lattice.js sync-weave.js sync-apex.js sync-braid.js sync-presence.js sync-identity.js sync-vector.js surface-health-sync-orchestrator.js surface-heartbeat-engine.js cybercrowd_surface_os.py magic-cursor-session.js magic-cursor-replay-log.js magic-cursor-pairing.js magic-cursor-transport.js magic-cursor-replay.js magic-cursor-heartbeat.js packages/swarm/src/swarm-identity-continuity.js packages/swarm/src/swarm-session-orchestrator.js packages/swarm/src/swarm-vault-gateway.js packages/swarm/src/swarm-wasp-loader.js packages/swarm/src/swarm-window-registry.js packages/swarm/package.json index.html wdig.html surface-os.html operations-map.html operations-dashboard.html multicam.html drone.html swarm.html surface-pairing.html phone-surface.html viewer-upgrades.html surface-health-panel.html'''.split()
+          root=pathlib.Path('recovery/files')
+          results=[]
+          for path in paths:
+              record={'path':path,'url':base+path}
+              try:
+                  req=urllib.request.Request(record['url'],headers={'User-Agent':'CyberCrowd-owner-recovery/1.0'})
+                  with urllib.request.urlopen(req,timeout=20) as res:
+                      if urllib.parse.urlsplit(res.geturl()).hostname != 'cybercrowd-net.pages.dev': raise ValueError('redirect outside deployment')
+                      data=res.read(10_000_001)
+                      if len(data)>10_000_000: raise ValueError('asset too large')
+                      record['content_type']=res.headers.get('Content-Type','')
+                  if not data: raise ValueError('empty body')
+                  if not path.endswith('.html') and (b'<html' in data[:1000].lower() or b'<!doctype html' in data[:1000].lower()): raise ValueError('HTML fallback instead of source')
+                  if path.endswith('.json'): json.loads(data)
+                  if re.search(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:sk_live_|ghp_|github_pat_)[A-Za-z0-9_]{15,}',data): raise ValueError('possible credential; excluded from artifact')
+                  if path.endswith('.html') and path!='index.html' and b'<html' not in data[:2000].lower(): raise ValueError('unexpected HTML')
+                  dest=root/path
+                  dest.parent.mkdir(parents=True,exist_ok=True)
+                  dest.write_bytes(data)
+                  record.update(status='retrieved',bytes=len(data),sha256=hashlib.sha256(data).hexdigest())
+              except Exception as e: record.update(status='unverified',reason=str(e))
+              results.append(record)
+              time.sleep(.15)
+          pathlib.Path('recovery/manifest.json').write_text(json.dumps(results,indent=2))
+          print(json.dumps([{'path':r['path'],'status':r['status'],'reason':r.get('reason')} for r in results],indent=2))
+          print('Recovered',sum(r['status']=='retrieved' for r in results),'of',len(results))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NET-priority-recovery
+          path: recovery/
+          retention-days: 7
+      - name: Require original core source
+        run: test -s recovery/files/sync-core.js
