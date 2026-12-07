@@ -1,0 +1,103 @@
+name: Green screen engine acceptance
+on:
+  push:
+    branches: [open-source-salvage]
+    paths: ['.github/workflows/green-screen-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: [kaltura/chroma-key-video, brianchirls/Seriously.js, google-ai-edge/mediapipe]
+    steps:
+      - name: Acquire pinned source and license evidence
+        env:
+          UPSTREAM: ${{ matrix.repo }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          gh api "repos/$UPSTREAM" > evidence/repository.json
+          branch="$(jq -r .default_branch evidence/repository.json)"
+          sha="$(gh api "repos/$UPSTREAM/commits/$branch" --jq .sha)"
+          git init -q source
+          git -C source remote add origin "https://github.com/$UPSTREAM.git"
+          git -C source fetch --depth=1 origin "$sha"
+          git -C source checkout --detach FETCH_HEAD
+          echo "$sha" > evidence/revision.txt
+          git -C source ls-files > evidence/files.txt
+          find source -maxdepth 1 -type f \( -iname 'license*' -o -iname 'notice*' -o -iname 'readme*' -o -name package.json \) -exec cp {} evidence/ \;
+          git -C source archive --format=tar.gz --output="$PWD/evidence/source.tar.gz" HEAD
+          sha256sum evidence/source.tar.gz > evidence/source.sha256
+          jq '{full_name,license,archived}' evidence/repository.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: green-source-${{ strategy.job-index }}
+          path: evidence/
+          retention-days: 7
+  composite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Acquire Seriously.js original browser engine
+        run: |
+          set -euo pipefail
+          git clone --depth=1 https://github.com/brianchirls/Seriously.js.git source
+          mkdir evidence
+          git -C source rev-parse HEAD > evidence/revision.txt
+          find source -iname '*chroma*' > evidence/plugins.txt
+          cat evidence/plugins.txt
+          test -f source/seriously.js
+          test -f source/effects/seriously.chroma.js
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Test actual chroma-key output pixels
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory source > evidence/server.log 2>&1 &
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import fs from 'node:fs';
+          const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+          try {
+            const page=await browser.newPage({viewport:{width:412,height:915},hasTouch:true,isMobile:true});
+            await page.goto('http://127.0.0.1:8765/');
+            await page.setContent('<canvas id="fg" width="64" height="64"></canvas><canvas id="out" width="64" height="64"></canvas>');
+            await page.addScriptTag({url:'http://127.0.0.1:8765/seriously.js'});
+            await page.addScriptTag({url:'http://127.0.0.1:8765/effects/seriously.chroma.js'});
+            const result=await page.evaluate(async()=>{
+              const fg=document.querySelector('#fg'),out=document.querySelector('#out'),ctx=fg.getContext('2d');
+              ctx.fillStyle='#00ff00';ctx.fillRect(0,0,64,64);
+              ctx.fillStyle='#ff0000';ctx.fillRect(16,16,32,32);
+              const engine=new Seriously();
+              const key=engine.effect('chroma');
+              key.source=engine.source(fg);
+              key.screen=[0,1,0,1];
+              const target=engine.target(out);target.source=key;
+              engine.go();
+              await new Promise(r=>setTimeout(r,1000));
+              const read=document.createElement('canvas');read.width=64;read.height=64;
+              const rc=read.getContext('2d');rc.fillStyle='#0000ff';rc.fillRect(0,0,64,64);rc.drawImage(out,0,0);
+              const corner=Array.from(rc.getImageData(4,4,1,1).data);
+              const center=Array.from(rc.getImageData(32,32,1,1).data);
+              document.body.append(read);
+              engine.stop();
+              return {corner,center,passed:corner[2]>180&&corner[0]<80&&corner[1]<80&&center[0]>180&&center[2]<80};
+            });
+            fs.writeFileSync('evidence/composite.json',JSON.stringify(result,null,2));
+            await page.screenshot({path:'evidence/composite.png'});
+            console.log(result);
+            if(!result.passed)process.exitCode=1;
+          }finally{await browser.close();}
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: green-composite-test
+          path: evidence/
+          retention-days: 7
