@@ -1,0 +1,67 @@
+name: Camera engine acceptance
+on:
+  push:
+    branches: [open-source-salvage]
+    paths: ['.github/workflows/camera-engine-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  camera:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Retrieve MediaMTX release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p engine evidence
+          gh api repos/bluenviron/mediamtx/releases/latest > evidence/release.json
+          url="$(jq -r '.assets[] | select(.name | endswith("linux_amd64.tar.gz")) | .browser_download_url' evidence/release.json | head -1)"
+          test -n "$url"
+          curl -fL --retry 3 "$url" -o engine/release.tar.gz
+          expected="$(jq -r --arg url "$url" '.assets[] | select(.browser_download_url==$url) | .digest // empty' evidence/release.json)"
+          test "${expected#sha256:}" != "$expected"
+          echo "${expected#sha256:}  engine/release.tar.gz" | sha256sum -c -
+          tar -xzf engine/release.tar.gz -C engine
+          engine/mediamtx --version
+      - name: Test independent live video paths
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          cat > engine/test.yml <<'YAML'
+          logLevel: info
+          rtspAddress: 127.0.0.1:8554
+          rtmp: false
+          hlsAddress: 127.0.0.1:8888
+          hlsAlwaysRemux: true
+          webrtcAddress: 127.0.0.1:8889
+          srt: false
+          paths:
+            studio:
+            turntable:
+          YAML
+          engine/mediamtx engine/test.yml > evidence/server.log 2>&1 &
+          server=$!
+          pids=""
+          trap 'kill $server $pids 2>/dev/null || true' EXIT
+          sleep 2
+          for path in studio turntable; do
+            ffmpeg -hide_banner -loglevel warning -re -f lavfi -i "testsrc2=size=320x240:rate=15" -c:v libx264 -pix_fmt yuv420p -preset ultrafast -tune zerolatency -g 15 -an -f rtsp -rtsp_transport tcp "rtsp://127.0.0.1:8554/$path" > "evidence/$path-publish.log" 2>&1 &
+            pids="$pids $!"
+          done
+          for path in studio turntable; do
+            curl -fsS --retry 15 --retry-all-errors --retry-delay 2 "http://127.0.0.1:8888/$path/index.m3u8" > "evidence/$path.m3u8"
+            timeout 30 ffmpeg -hide_banner -loglevel error -i "http://127.0.0.1:8888/$path/index.m3u8" -frames:v 1 -y "evidence/$path.png"
+            test -s "evidence/$path.png"
+            curl -fsS "http://127.0.0.1:8889/$path/" > "evidence/$path-viewer.html"
+          done
+      - name: Preserve test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: camera-engine-evidence
+          path: evidence/
+          retention-days: 7
