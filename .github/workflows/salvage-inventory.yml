@@ -1,0 +1,46 @@
+name: Open source salvage inventory
+on:
+  push:
+    branches: [open-source-salvage]
+    paths: ['.github/workflows/salvage-inventory.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        repo: [bluenviron/mediamtx, owncast/owncast, OpenCut-app/OpenCut, viliusle/miniPaint, Chocobozzz/PeerTube, getopenpost/openpost, mastodon/mastodon, katspaugh/wavesurfer.js, Tonejs/Tone.js]
+    steps:
+      - name: Retrieve upstream source without running it
+        env:
+          UPSTREAM: ${{ matrix.repo }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          gh api "repos/$UPSTREAM" > evidence/repository.json
+          branch="$(jq -r .default_branch evidence/repository.json)"
+          sha="$(gh api "repos/$UPSTREAM/commits/$branch" --jq .sha)"
+          git init -q source
+          git -C source remote add origin "https://github.com/$UPSTREAM.git"
+          git -C source fetch --depth=1 origin "$sha"
+          git -C source checkout --detach FETCH_HEAD
+          printf '%s\n' "$sha" > evidence/revision.txt
+          git -C source ls-files > evidence/files.txt
+          find source -maxdepth 1 -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' -o -iname 'readme*' -o -name package.json -o -name go.mod -o -name Gemfile -o -name Cargo.toml -o -name Dockerfile \) -exec cp {} evidence/ \;
+          jq '{full_name,description,license,default_branch,archived,html_url}' evidence/repository.json
+          test -s evidence/revision.txt
+          test -s evidence/files.txt
+          git -C source archive --format=tar.gz --output="$PWD/evidence/source.tar.gz" HEAD
+          sha256sum evidence/source.tar.gz > evidence/source.sha256
+      - name: Archive source and licensing evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: salvage-${{ strategy.job-index }}
+          path: evidence/
+          retention-days: 7
