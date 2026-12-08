@@ -32,12 +32,12 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
           cat > engine/test.yml <<'YAML'
-          logLevel: info
+          logLevel: debug
           rtspAddress: 127.0.0.1:8554
           rtmp: false
           hlsAddress: 127.0.0.1:8888
           hlsAlwaysRemux: true
-          hlsVariant: mpegts
+          hlsVariant: fmp4
           hlsSegmentDuration: 1s
           hlsSegmentCount: 7
           webrtcAddress: 127.0.0.1:8889
@@ -70,7 +70,7 @@ jobs:
             if [ "$ready" != 1 ]; then cat "evidence/$path-rtsp-read.log"; echo "::error::RTSP publisher never became readable for $path"; exit 1; fi
             ready=0
             for attempt in $(seq 1 30); do
-              if curl --noproxy '*' -fsS --max-time 10 "http://127.0.0.1:8888/$path/index.m3u8" -o "evidence/$path.m3u8" && grep -q '^#EXTM3U' "evidence/$path.m3u8"; then
+              if curl --noproxy '*' -fLsS --max-redirs 8 --max-time 10 -D "evidence/$path-hls-headers.txt" "http://127.0.0.1:8888/$path/index.m3u8" -o "evidence/$path.m3u8" && grep -q '^#EXTM3U' "evidence/$path.m3u8"; then
                 ready=1
                 break
               fi
