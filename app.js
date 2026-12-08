@@ -261,6 +261,7 @@
   const receiver = playBtn.closest(".receiver");
   const vol = $("volSlider");
   let audio = null, playing = false;
+  let entryPlaybackPending = false, startInFlight = null;
 
   function setLive(on) {
     playing = on;
@@ -277,7 +278,8 @@
       : (typeof standbyText === "function" ? standbyText() : "Standby — the needle drops when we go live");
   }
 
-  async function toggleRadio() {
+  async function toggleRadio(startOnly = false) {
+    startOnly = startOnly === true;
     // ONE BUTTON: live studio stream if on air, otherwise Sonny Daze from the bucket.
     const streamUrl = (cfg.streamUrl || "").trim();
     if (!streamUrl) {
@@ -286,6 +288,7 @@
         say("Player not loaded yet — try again in a moment.");
         return;
       }
+      if (startOnly && !window.CCRadioDJ.isStopped()) return;
       if (window.CCRadioDJ.isStopped()) {
         window.CCRadioDJ.start(nowPlaying);
         setLive(true);
@@ -315,9 +318,11 @@
           say("Couldn't reach the stream — it may be offline. Try again in a bit.");
         });
       }
-      if (playing) { audio.pause(); setLive(false); }
+      if (startOnly && !audio.paused) return;
+      if (playing && !startOnly) { audio.pause(); setLive(false); }
       else {
         await audio.play();
+        entryPlaybackPending = false;
         setLive(true);
       }
     } catch (_) {
@@ -326,8 +331,27 @@
     }
   }
 
-  playBtn.addEventListener("click", toggleRadio);
-  window.CCToggleRadio = toggleRadio;
+  function startRadio() {
+    if (startInFlight) return startInFlight;
+    entryPlaybackPending = true;
+    startInFlight = toggleRadio(true).finally(() => { startInFlight = null; });
+    return startInFlight;
+  }
+  playBtn.addEventListener("click", () => {
+    entryPlaybackPending = false;
+    toggleRadio();
+  });
+  // ENTER is a start command, never a pause command. Keep the same audio across sign-in.
+  window.CCToggleRadio = startRadio;
+  window.CCStartRadio = startRadio;
+  window.addEventListener("cc-account-verified", () => {
+    if (entryPlaybackPending && !playing) startRadio();
+  });
+  // If the entry attempt was blocked, retry within the next real sign-in gesture,
+  // before asynchronous verification consumes browser user activation.
+  document.addEventListener("click", (event) => {
+    if (entryPlaybackPending && !playing && event.target.closest("#plaqueSigninBtn")) startRadio();
+  }, true);
 
   /* ============================================================
      3 BROADCAST MODES — switch on the fly
