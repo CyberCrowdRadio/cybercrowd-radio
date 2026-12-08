@@ -9,7 +9,7 @@ permissions:
 jobs:
   camera:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Retrieve MediaMTX release
         env:
@@ -58,8 +58,16 @@ jobs:
             pids="$pids $!"
           done
           for path in studio turntable; do
-            timeout 30 ffmpeg -hide_banner -loglevel error -rtsp_transport tcp -i "rtsp://127.0.0.1:8554/$path" -frames:v 1 -y "evidence/$path-rtsp.png"
-            test -s "evidence/$path-rtsp.png"
+            ready=0
+            for attempt in $(seq 1 15); do
+              kill -0 "$server"
+              if timeout 12 ffmpeg -hide_banner -loglevel error -rtsp_transport tcp -i "rtsp://127.0.0.1:8554/$path" -frames:v 1 -y "evidence/$path-rtsp.png" >> "evidence/$path-rtsp-read.log" 2>&1 && test -s "evidence/$path-rtsp.png"; then
+                ready=1
+                break
+              fi
+              sleep 2
+            done
+            if [ "$ready" != 1 ]; then cat "evidence/$path-rtsp-read.log"; echo "::error::RTSP publisher never became readable for $path"; exit 1; fi
             ready=0
             for attempt in $(seq 1 30); do
               if curl --noproxy '*' -fsS --max-time 10 "http://127.0.0.1:8888/$path/index.m3u8" -o "evidence/$path.m3u8" && grep -q '^#EXTM3U' "evidence/$path.m3u8"; then
@@ -70,8 +78,15 @@ jobs:
               sleep 2
             done
             if [ "$ready" != 1 ]; then echo "::error::HLS playlist not ready for $path"; exit 1; fi
-            timeout 60 ffmpeg -hide_banner -loglevel error -i "http://127.0.0.1:8888/$path/index.m3u8" -frames:v 1 -y "evidence/$path.png"
-            test -s "evidence/$path.png"
+            decoded=0
+            for attempt in $(seq 1 6); do
+              if timeout 20 ffmpeg -hide_banner -loglevel error -i "http://127.0.0.1:8888/$path/index.m3u8" -frames:v 1 -y "evidence/$path.png" >> "evidence/$path-hls-read.log" 2>&1 && test -s "evidence/$path.png"; then
+                decoded=1
+                break
+              fi
+              sleep 2
+            done
+            if [ "$decoded" != 1 ]; then cat "evidence/$path-hls-read.log"; echo "::error::HLS video decoding failed for $path"; exit 1; fi
             curl -fsS "http://127.0.0.1:8889/$path/" > "evidence/$path-viewer.html"
           done
           if cmp -s evidence/studio.png evidence/turntable.png; then echo "::error::Independent feeds produced identical frames"; exit 1; fi
