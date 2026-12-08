@@ -37,6 +37,9 @@ jobs:
           rtmp: false
           hlsAddress: 127.0.0.1:8888
           hlsAlwaysRemux: true
+          hlsVariant: mpegts
+          hlsSegmentDuration: 1s
+          hlsSegmentCount: 7
           webrtcAddress: 127.0.0.1:8889
           srt: false
           paths:
@@ -49,24 +52,29 @@ jobs:
           trap 'rc=$?; if [ "$rc" -ne 0 ]; then cat evidence/server.log evidence/*-publish.log || true; fi; kill $server $pids 2>/dev/null || true; exit "$rc"' EXIT
           sleep 2
           for path in studio turntable; do
-            ffmpeg -hide_banner -loglevel warning -re -f lavfi -i "testsrc2=size=320x240:rate=15" -c:v libx264 -pix_fmt yuv420p -preset ultrafast -tune zerolatency -g 15 -an -f rtsp -rtsp_transport tcp "rtsp://127.0.0.1:8554/$path" > "evidence/$path-publish.log" 2>&1 &
+            pattern=testsrc2
+            if [ "$path" = turntable ]; then pattern=smptebars; fi
+            ffmpeg -hide_banner -loglevel warning -re -f lavfi -i "$pattern=size=320x240:rate=15" -c:v libx264 -pix_fmt yuv420p -preset ultrafast -tune zerolatency -g 15 -keyint_min 15 -sc_threshold 0 -bf 0 -an -f rtsp -rtsp_transport tcp "rtsp://127.0.0.1:8554/$path" > "evidence/$path-publish.log" 2>&1 &
             pids="$pids $!"
           done
           for path in studio turntable; do
+            timeout 30 ffmpeg -hide_banner -loglevel error -rtsp_transport tcp -i "rtsp://127.0.0.1:8554/$path" -frames:v 1 -y "evidence/$path-rtsp.png"
+            test -s "evidence/$path-rtsp.png"
             ready=0
             for attempt in $(seq 1 30); do
-              if curl -fsS --max-time 5 "http://127.0.0.1:8888/$path/index.m3u8" -o "evidence/$path.m3u8" && grep -q '^#EXTM3U' "evidence/$path.m3u8"; then
+              if curl --noproxy '*' -fsS --max-time 10 "http://127.0.0.1:8888/$path/index.m3u8" -o "evidence/$path.m3u8" && grep -q '^#EXTM3U' "evidence/$path.m3u8"; then
                 ready=1
                 break
               fi
               kill -0 "$server"
               sleep 2
             done
-            test "$ready" = 1
+            if [ "$ready" != 1 ]; then echo "::error::HLS playlist not ready for $path"; exit 1; fi
             timeout 60 ffmpeg -hide_banner -loglevel error -i "http://127.0.0.1:8888/$path/index.m3u8" -frames:v 1 -y "evidence/$path.png"
             test -s "evidence/$path.png"
             curl -fsS "http://127.0.0.1:8889/$path/" > "evidence/$path-viewer.html"
           done
+          if cmp -s evidence/studio.png evidence/turntable.png; then echo "::error::Independent feeds produced identical frames"; exit 1; fi
       - name: Preserve test evidence
         if: always()
         uses: actions/upload-artifact@v4
