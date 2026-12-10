@@ -34,11 +34,19 @@ function buildUI(){
  const info=document.createElement('p');
  info.textContent=active?'Active CyberCrowd membership':trialing?'Your membership trial is active.': '$3.99/month · Seven-day trial for eligible new subscribers.';
  div.append(info);
- const button=document.createElement('button');button.className='btn btn-primary btn-lg';button.type='button';
- button.textContent=active||trialing?'Manage membership':'Subscribe — $3.99/month';
- button.onclick=()=>navigate(active||trialing?'portal':'checkout');div.append(button);
+ const signedIn=!!session();
+ const action=document.createElement(signedIn?'button':'a');action.className='btn btn-primary btn-lg';
+ if(signedIn){
+  action.type='button';
+  action.textContent=active||trialing?'Manage membership':'Subscribe — $3.99/month';
+  action.onclick=()=>navigate(active||trialing?'portal':'checkout');
+ }else{
+  action.href='/station';
+  action.textContent='Sign up or sign in to continue';
+ }
+ div.append(action);
  const note=document.createElement('p');note.id='memberStatus';note.setAttribute('role','status');div.append(note);
- if(!session()){note.textContent='Sign in on the radio station before subscribing. ';const a=document.createElement('a');a.href='station.html';a.textContent='Open station';note.append(a);}
+ if(!signedIn)note.textContent='Verify your free station account first, then return here to subscribe.';
  else if(!known)note.textContent='Membership status not yet verified.';
 }
 async function refresh(){
