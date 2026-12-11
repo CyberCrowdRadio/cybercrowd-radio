@@ -306,7 +306,8 @@
       if (!audio) {
         audio = new Audio();
         audio.crossOrigin = "anonymous";
-        audio.src = url;
+        if (window.CCSurroundReceiver) window.CCSurroundReceiver.attach(audio, url, cfg);
+        else audio.src = url;
         audio.setAttribute("data-cc-player", "1");
         window.CCPlayerAudio = audio;
         if (window.CCEQRail) window.CCEQRail.attachTo(audio);
@@ -430,7 +431,8 @@
         // Studio stream is ready — play it.
         audio = new Audio();
         audio.crossOrigin = "anonymous";
-        audio.src = url;
+        if (window.CCSurroundReceiver) window.CCSurroundReceiver.attach(audio, url, cfg);
+        else audio.src = url;
         audio.setAttribute("data-cc-player", "1");
         window.CCPlayerAudio = audio;
         if (window.CCEQRail) window.CCEQRail.attachTo(audio);
@@ -920,4 +922,3 @@
     });
   }
 })();
-
