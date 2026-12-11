@@ -6,3 +6,4 @@ wrangler.jsonc
 worker.js
 honor-share.js
 source-posts-worker.js
+listener-join.test.mjs

@@ -84,6 +84,8 @@
       });
     }
 
+    var optional = document.body.hasAttribute('data-optional-listener-signup');
+    var returnFocus = null;
     var background = [];
     var previousOverflow = document.body.style.overflow;
     Array.prototype.forEach.call(document.body.children, function(el) {
@@ -99,11 +101,15 @@
       background.forEach(function(item) { item.element.inert = item.inert; });
       document.body.style.overflow = previousOverflow;
     }
-    lockPage();
-    els.overlay.style.display = 'grid';
+    if (!optional) {
+      lockPage();
+      els.overlay.style.display = 'grid';
+    }
+    var listenButton = document.getElementById('listenerKeepListening');
+    if (optional && listenButton) listenButton.addEventListener('click', dismissListenerSignup);
     document.addEventListener('keydown', function(e) {
       if (els.overlay.style.display === 'none') return;
-      if (e.key === 'Escape') { e.preventDefault(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); if (optional) dismissListenerSignup(); return; }
       if (e.key !== 'Tab') return;
       var controls = Array.prototype.filter.call(
         els.overlay.querySelectorAll('button, input, a[href], [tabindex="0"]'),
@@ -129,7 +135,7 @@
       els.overlay.dataset.signupStep = name;
       els.overlay.setAttribute('aria-label', name === 'create'
         ? 'Complete your CyberCrowd Radio account'
-        : 'Sign up or sign in to enter');
+        : (optional ? 'Sign up or sign in' : 'Sign up or sign in to enter'));
       try { sessionStorage.setItem('ccr-signup-step', name); } catch (_) {}
       var progress = document.getElementById('signupProgress');
       if (progress) progress.textContent = name === 'signin' ? 'Welcome back'
@@ -145,6 +151,7 @@
 
     function openOverlay(step, verificationOnly) {
       if (hasSession() && !verificationOnly) return;
+      if (optional && els.overlay.style.display === 'none') returnFocus=document.activeElement;
       showStep(step || currentStep);
       lockPage();
       els.overlay.style.display = 'grid';
@@ -152,7 +159,20 @@
       if (currentStep === 'create') {
         var title = document.getElementById('accountSetupTitle');
         if (title) title.focus({ preventScroll: true });
+      } else if (optional) {
+        var first = currentStep === 'email' ? els.emailInput : currentStep === 'signin' ? els.signinEmail : listenButton;
+        if (first) first.focus({ preventScroll: true });
       }
+    }
+
+    function dismissListenerSignup() {
+      if (!optional) return false;
+      chatVerification = false;
+      els.overlay.style.display = 'none';
+      unlockPage();
+      if (returnFocus && typeof returnFocus.focus === 'function') returnFocus.focus({ preventScroll: true });
+      returnFocus = null;
+      return true;
     }
 
     function closeOverlay() {
@@ -186,7 +206,8 @@
       });
       clearIdentity();
       if (els.signinPassword) els.signinPassword.value = '';
-      openOverlay('signin');
+      if (optional) dismissListenerSignup();
+      else openOverlay('signin');
     }
     var signoutButton = document.createElement('button');
     signoutButton.id = 'ccSignOut';
@@ -515,7 +536,12 @@
 
     // Public API
     window.CCSignup = {
-      open: openOverlay,
+      open: function(step) {
+        if (optional && step === 'email') {
+          try { if (sessionStorage.getItem('ccr-signup-step') === 'check') step = 'check'; } catch (_) {}
+        }
+        openOverlay(step);
+      },
       signOut: signOut,
       close: closeOverlay,
       verifyChat: function() {
@@ -592,12 +618,12 @@
           return;
         }
       }
-      if (!hasSession() && savedStep === 'check') {
+      if (!optional && !hasSession() && savedStep === 'check') {
         showStep('check');
         openOverlay('check');
         return;
       }
-      if (!hasSession()) openOverlay('email');
+      if (!optional && !hasSession()) openOverlay('email');
     })();
   }
 
