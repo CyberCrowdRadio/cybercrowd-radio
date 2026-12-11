@@ -29,7 +29,7 @@ window.STATION_CONFIG = {
      The audio streaming server is still undecided — do not fake it. */
   streamUrl: "https://stream.cybercrowdradio.com/stream",
   // Enabled during controlled activation after the live surround playlist passes.
-  surroundUrl: "",
+  surroundUrl: "https://stream.cybercrowdradio.com/surround/surround.m3u8",
   surroundForStreamUrl: "https://stream.cybercrowdradio.com/stream",
 
   /* ---------- Firebase (chat) ----------
