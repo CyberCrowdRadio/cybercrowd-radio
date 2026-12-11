@@ -71,6 +71,11 @@ window.CCEQEngine = (function () {
     detach();
     try {
       if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      // Preserve six channels when the listener's output device supports 5.1.
+      // Keep the same context and source used by karaoke's analysis branch.
+      if (ctx.destination.maxChannelCount >= 6 && ctx.destination.channelCount !== 6) {
+        try { ctx.destination.channelCount = 6; } catch (_) {}
+      }
       if (ctx.resume) {
         try { ctx.resume(); } catch (e) {}
       }
