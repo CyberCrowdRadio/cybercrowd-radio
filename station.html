@@ -122,6 +122,11 @@
             <button class="mode-btn" id="modeStraight" style="display:none" aria-pressed="false">STRAIGHT R2</button>
             <a class="mode-btn" id="modeLive" style="display:none" href="/studio.html" aria-label="Open studio">STUDIO</a>
           </div>
+          <section id="endingPanel" hidden style="margin:12px auto;max-width:28rem;padding:12px;border:1px solid #997443;border-radius:12px;background:#171410;color:#fff">
+            <div id="endingTitle" style="font-weight:bold;overflow-wrap:anywhere"></div>
+            <button type="button" id="protectEndingBtn" disabled aria-pressed="false" aria-describedby="endingHint" style="width:100%;min-height:48px;margin:8px 0;border-radius:9px;border:1px solid #efc676;background:#30281e;color:#ffe4a6;font:bold 17px system-ui">Protect ending</button>
+            <div id="endingHint" style="font-size:15px;line-height:1.4"></div>
+          </section>
           <p><button class="mode-btn" id="thunderBtn" style="display:none" aria-pressed="false" title="Mark this song as thunderous — AI stays quiet on the intro next time">THUNDER</button> <button class="mode-btn" id="fadeBtn" style="display:none" aria-pressed="false" title="Mark this song so the DJ talks over its abrupt ending and introduces the next song">FADE</button> <button class="mode-btn" id="skipBtn" style="display:none" aria-pressed="false" title="Fade this song out and go to the next chosen song">SKIP</button></p>
           <p><button class="btn btn-secondary" id="shareBtn">Share the station</button></p>
           <div class="rate-song" role="group" aria-label="Rate this song">
@@ -302,7 +307,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-database-compat.js"></script>
   <script src="cc-chat.js"></script>
   <script src="cc-spamblock.js"></script>
-  <script src="cc-dj-controls.js?v=connected-1"></script>
+  <script src="cc-dj-controls.js?v=ending-1"></script>
   <script src="cc-skip.js"></script>
   <script src="cc-presence.js"></script><script src="cc-welcome-window.js"></script><script src="cc-share-dialog.js"></script>
   <script src="cc-broadcast.js"></script>
@@ -426,6 +431,3 @@
 <script async src="https://weather.cybercrowdradio.com/client.js"></script>
 </body>
 </html>
-
-
-
