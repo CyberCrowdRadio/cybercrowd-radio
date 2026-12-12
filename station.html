@@ -129,6 +129,15 @@
           </section>
           <p><button class="mode-btn" id="thunderBtn" style="display:none" aria-pressed="false" title="Mark this song as thunderous — AI stays quiet on the intro next time">THUNDER</button> <button class="mode-btn" id="fadeBtn" style="display:none" aria-pressed="false" title="Mark this song so the DJ talks over its abrupt ending and introduces the next song">FADE</button> <button class="mode-btn" id="skipBtn" style="display:none" aria-pressed="false" title="Fade this song out and go to the next chosen song">SKIP</button></p>
           <p><button class="btn btn-secondary" id="shareBtn">Share the station</button></p>
+          <details id="sharedSongCabinet" hidden>
+            <summary>Share a song</summary>
+            <label for="sharedSongSearch">Find a recording</label>
+            <input id="sharedSongSearch" type="search" autocomplete="off">
+            <p id="sharedSongStatus" role="status"></p>
+            <ul id="sharedSongResults"></ul>
+            <input id="sharedSongLink" type="url" aria-label="Comeback link for the selected song" readonly hidden>
+            <button id="sharedSongCopy" class="btn btn-secondary" type="button" hidden>Copy comeback link</button>
+          </details>
           <div class="rate-song" role="group" aria-label="Rate this song">
             <button class="rate-btn" id="rateLike" style="display:none" aria-label="Like this song">A · Like</button>
             <button class="rate-btn" id="rateHate" style="display:none" aria-label="Hate this song">B · Hate</button>
@@ -296,7 +305,8 @@
   <script src="cc-stream.js"></script>
   <script src="vendor/hls.light.min.js?v=1.6.13"></script>
   <script src="cc-surround-receiver.js?v=1"></script>
-  <script src="app.js?v=studio-live-1"></script>
+  <script src="cc-shared-song.js?v=1"></script>
+  <script src="app.js?v=shared-song-1"></script>
   <script src="announcer.js"></script>
   <script src="playlist.js"></script>
   <script src="dj-sequence.js"></script>

@@ -260,7 +260,7 @@
   const onairPill = $("onairPill"), onairText = $("onairText");
   const receiver = playBtn.closest(".receiver");
   const vol = $("volSlider");
-  let audio = null, playing = false;
+  let audio = null, playing = false, sharedSong = null;
   let entryPlaybackPending = false, startInFlight = null;
 
   function setLive(on) {
@@ -333,12 +333,14 @@
   }
 
   function startRadio() {
+    if (sharedSong) return sharedSong.play();
     if (startInFlight) return startInFlight;
     entryPlaybackPending = true;
     startInFlight = toggleRadio(true).finally(() => { startInFlight = null; });
     return startInFlight;
   }
   playBtn.addEventListener("click", () => {
+    if (sharedSong) { sharedSong.toggle(); return; }
     entryPlaybackPending = false;
     toggleRadio();
   });
@@ -413,6 +415,8 @@
     }
   }
   function switchMode(mode) {
+    if (!isFounder()) return;
+    if (sharedSong) { sharedSong.leave(); return; }
     const wasPlaying = playing;
     stopAllModes();
     setLive(false);
@@ -920,5 +924,16 @@
         try { await navigator.clipboard.writeText(url); say("Link copied — share it!"); } catch (_) {}
       }
     });
+  }
+  if (window.CCSharedSong) {
+    sharedSong = window.CCSharedSong.mountPlayer({
+      playButton: playBtn, title: nowPlaying, volume: vol,
+      showPlaying(on) {
+        receiver.classList.toggle("playing", on);
+        iconPlay.style.display = on ? "none" : "";
+        iconPause.style.display = on ? "" : "none";
+      }
+    });
+    window.CCSharedSong.mountCabinet(isFounder);
   }
 })();
