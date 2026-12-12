@@ -67,13 +67,37 @@
     return { t: Date.now(), v: 2, stageName: verified ? account.stageName : 'guest', hasAccount: verified ? 1 : 0 };
   }
 
+  var connected = false;
+  var active = true;
+  var registered = false;
+  var generation = 0;
+
+  function publish() {
+    if (active && connected && registered) {
+      myRef.set(identityMetadata()).catch(function () {
+        console.warn('[CCPresence] Heartbeat failed');
+      });
+    }
+  }
+
+  function registerConnection() {
+    var attempt = ++generation;
+    registered = false;
+    if (!active || !connected) return;
+    myRef.onDisconnect().remove().then(function () {
+      if (attempt !== generation) return;
+      registered = true;
+      publish();
+    }).catch(function () {
+      console.warn('[CCPresence] Could not register disconnect cleanup');
+    });
+  }
+
   function init() {
     // A sign-in updates the existing connection's display metadata.
     // It must not create a second presence record or replace the connection key.
     if (initialized) {
-      if (myRef) {
-        myRef.set(identityMetadata());
-      }
+      publish();
       return;
     }
     if (typeof firebase === 'undefined') {
@@ -100,17 +124,25 @@
     presenceRef = db.ref('presence');
     myRef = presenceRef.child(uid);
 
-    // Mark ourselves present with a timestamp
-    myRef.set(identityMetadata());
-
-    // Auto-remove on disconnect
-    myRef.onDisconnect().remove();
-
-    // Heartbeat: refresh timestamp every 30s so stale entries expire
+    db.ref('.info/connected').on('value', function (snap) {
+      connected = snap.val() === true;
+      registerConnection();
+    });
+    window.addEventListener('pagehide', function () {
+      active = false;
+      registerConnection();
+      if (connected) myRef.remove().catch(function () {
+        // The server-side disconnect handler also covers a closing page.
+      });
+    });
+    window.addEventListener('pageshow', function () {
+      if (active) return;
+      active = true;
+      registerConnection();
+    });
     setInterval(function () {
-      if (myRef) {
-        myRef.set(identityMetadata());
-      }
+      if (registered) publish();
+      else if (active && connected) registerConnection();
     }, 30000);
 
     // Listen for count changes
