@@ -22,6 +22,13 @@
     lastSearch = -Infinity;
   }
 
+  // A source switch can retain the same audio element and EQ graph.
+  document.addEventListener("cc-station-source-change", function () {
+    if (!panel.open) return;
+    release();
+    render("Waiting for radio audio.");
+  });
+
   function sample(player) {
     const input = player._ccEqSource;
     if (!input || input.context.state !== "running") return null;
