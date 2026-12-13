@@ -17,6 +17,28 @@ else
 fi
 printf '%s  %s\n' "$digest" "$stage/$archive" | sha256sum -c -
 unzip -q "$stage/$archive" -d "$stage"
-test -f "$stage/filmcraft-web-$version/filmcraft_web_bg.wasm"
+bundle="$stage/filmcraft-web-$version"
+wasm="$bundle/filmcraft_web_bg.wasm"
+test -f "$wasm"
+gzip -n -9 -c "$wasm" > "$bundle/engine.bin"
+test "$(wc -c < "$bundle/engine.bin")" -lt 26214400
+python3 - "$bundle/index.html" <<'PYHTML'
+from pathlib import Path
+import sys
+
+entry = Path(sys.argv[1])
+source = entry.read_text()
+original = 'await init({ module_or_path: new URL("filmcraft_web_bg.wasm" + v, location.href) });'
+replacement = """const engine = await fetch(new URL("engine.bin" + v, location.href));
+      if (!engine.ok || !engine.body) throw new Error("FilmCraft engine did not load.");
+      const wasm = new Response(engine.body.pipeThrough(new DecompressionStream("gzip")), {
+        headers: {"Content-Type": "application/wasm"},
+      });
+      await init({ module_or_path: wasm });"""
+if source.count(original) != 1:
+    raise SystemExit("FilmCraft loader changed. Review before preparing the editor.")
+entry.write_text(source.replace(original, replacement))
+PYHTML
+rm -- "$wasm"
 mv -- "$stage/filmcraft-web-$version" editor
 printf 'FilmCraft %s prepared.\n' "$version"
