@@ -1,7 +1,7 @@
 /* cc-signup-overlay.js — Listener signup sequence.
    Email → confirm email → finish account → automatic sign-in.
-   The translucent blocker stays up until the authority confirms sign-in.
-   Numbered steps resume after refresh. Validation stays
+   Listeners open and close the account form while the station plays.
+   Saved signup steps are available when listeners reopen the form. Validation stays
    beside the form. Radio-authority verifies and creates accounts.
    This face never pauses audio or creates an account locally. */
 (function() {
@@ -86,6 +86,9 @@
 
     var background = [];
     var previousOverflow = document.body.style.overflow;
+    var returnFocus = null;
+    var closeButton = document.getElementById('signupClose');
+    var resumeStep = 'email';
     Array.prototype.forEach.call(document.body.children, function(el) {
       if (el !== els.overlay && el.tagName !== 'SCRIPT' && el.tagName !== 'STYLE') {
         background.push({ element: el, inert: el.inert });
@@ -99,11 +102,10 @@
       background.forEach(function(item) { item.element.inert = item.inert; });
       document.body.style.overflow = previousOverflow;
     }
-    lockPage();
-    els.overlay.style.display = 'grid';
+    if (closeButton) closeButton.addEventListener('click', closeOverlay);
     document.addEventListener('keydown', function(e) {
       if (els.overlay.style.display === 'none') return;
-      if (e.key === 'Escape') { e.preventDefault(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); closeOverlay(); return; }
       if (e.key !== 'Tab') return;
       var controls = Array.prototype.filter.call(
         els.overlay.querySelectorAll('button, input, a[href], [tabindex="0"]'),
@@ -129,7 +131,7 @@
       els.overlay.dataset.signupStep = name;
       els.overlay.setAttribute('aria-label', name === 'create'
         ? 'Complete your CyberCrowd Radio account'
-        : 'Sign up or sign in to enter');
+        : 'CyberCrowd Radio account');
       try { sessionStorage.setItem('ccr-signup-step', name); } catch (_) {}
       var progress = document.getElementById('signupProgress');
       if (progress) progress.textContent = name === 'signin' ? 'Welcome back'
@@ -145,6 +147,8 @@
 
     function openOverlay(step, verificationOnly) {
       if (hasSession() && !verificationOnly) return;
+      var opening = els.overlay.style.display === 'none';
+      if (opening) returnFocus = document.activeElement;
       showStep(step || currentStep);
       lockPage();
       els.overlay.style.display = 'grid';
@@ -152,14 +156,21 @@
       if (currentStep === 'create') {
         var title = document.getElementById('accountSetupTitle');
         if (title) title.focus({ preventScroll: true });
+      } else if (opening && closeButton) {
+        closeButton.focus({ preventScroll: true });
       }
     }
 
     function closeOverlay() {
-      if (!hasSession()) return false;
       chatVerification = false;
+      if (els.overlay.style.display === 'none') return true;
+      if (!hasSession() && (currentStep === 'check' || currentStep === 'create')) resumeStep = currentStep;
       els.overlay.style.display = 'none';
       unlockPage();
+      var focusTarget = returnFocus && returnFocus.getClientRects().length
+        ? returnFocus : document.getElementById('playBtn');
+      if (focusTarget) focusTarget.focus({ preventScroll: true });
+      returnFocus = null;
       return true;
     }
 
@@ -186,7 +197,7 @@
       });
       clearIdentity();
       if (els.signinPassword) els.signinPassword.value = '';
-      openOverlay('signin');
+      resumeStep = 'email';
     }
     var signoutButton = document.createElement('button');
     signoutButton.id = 'ccSignOut';
@@ -407,7 +418,7 @@
       if (els.signinEmail) els.signinEmail.value = email;
       if (els.signinStatus) {
         els.signinStatus.style.color = '#8bc34a';
-        els.signinStatus.textContent = 'Your account is created. Sign in to enter.';
+        els.signinStatus.textContent = 'Your account is created. Sign in to use it.';
       }
       els.signinPassword.value = pw;
       try {
@@ -475,8 +486,6 @@
       if (e.key === 'Enter') { e.preventDefault(); doSignin(); }
     });
 
-    // No dismissal: only a verified sign-in releases the blocker.
-
     function publishAccount() {
       if (!sessionVerified || !window.CCAccount || !window.CCAccount.verified) return;
       var name = window.CCAccount.stageName;
@@ -490,32 +499,13 @@
       // A session change (including localStorage.clear) invalidates this tab too.
       // Display-cache changes must not trigger verification loops between tabs.
       if (e.key !== null && e.key !== 'ccr-session') return;
-      identityGeneration++;
-      clearIdentity();
-      openOverlay('signin');
       await verifyStoredSession();
     });
-
-    // Fifteen minutes to settle in. Expiry is a reminder, never an audio stop.
-    var started = Date.now();
-    try {
-      started = Number(sessionStorage.getItem('ccr-entry-start')) || started;
-      sessionStorage.setItem('ccr-entry-start', String(started));
-    } catch (_) {}
-    var reminder = document.getElementById('signupTimeNote');
-    function updateTimeNote() {
-      if (!reminder) return;
-      var remaining = Math.max(0, Math.ceil((started + 15 * 60000 - Date.now()) / 60000));
-      reminder.textContent = hasSession() ? 'Welcome. Enjoy the radio.'
-        : (remaining ? 'The radio keeps playing. You have ' + remaining + ' minutes to finish signup.'
-          : 'Finish signing up to enter the room. The radio keeps playing.');
-    }
-    updateTimeNote();
-    setInterval(updateTimeNote, 30000);
 
     // Public API
     window.CCSignup = {
       open: openOverlay,
+      openSignup: function() { openOverlay(resumeStep); },
       signOut: signOut,
       close: closeOverlay,
       verifyChat: function() {
@@ -554,12 +544,11 @@
               return;
             }
             if (els.signinEmail) els.signinEmail.value = res.email;
-            showStep('signin'); openOverlay('signin');
+            openOverlay('signin');
             els.signinStatus.textContent = 'Email confirmed. Sign in to your existing account to return.';
             return;
           }
           document.getElementById('overlayEmailDisplay').textContent = res.email;
-          showStep('create');
           openOverlay('create');
         } else {
           showStep('email');
@@ -582,22 +571,16 @@
         if (checked && checked.success && checked.email) {
           if (checked.accountExists) {
             if (els.signinEmail) els.signinEmail.value = checked.email;
-            showStep('signin'); openOverlay('signin');
+            resumeStep = 'signin';
             els.signinStatus.textContent = 'Email confirmed. Sign in to your existing account.';
             return;
           }
           document.getElementById('overlayEmailDisplay').textContent = checked.email;
-          showStep('create');
-          openOverlay('create');
+          resumeStep = 'create';
           return;
         }
       }
-      if (!hasSession() && savedStep === 'check') {
-        showStep('check');
-        openOverlay('check');
-        return;
-      }
-      if (!hasSession()) openOverlay('email');
+      if (!hasSession() && savedStep === 'check') resumeStep = 'check';
     })();
   }
 

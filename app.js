@@ -6,6 +6,7 @@
 (() => {
   "use strict";
   const cfg = window.STATION_CONFIG || {};
+  const stationStreamUrl = (cfg.streamUrl || "").trim();
   const $ = (id) => document.getElementById(id);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -261,7 +262,7 @@
   const receiver = playBtn.closest(".receiver");
   const vol = $("volSlider");
   let audio = null, playing = false;
-  let entryPlaybackPending = false, startInFlight = null;
+  let startInFlight = null;
 
   function setLive(on) {
     playing = on;
@@ -280,40 +281,23 @@
 
   async function toggleRadio(startOnly = false) {
     startOnly = startOnly === true;
-    // ONE BUTTON: live studio stream if on air, otherwise Sonny Daze from the bucket.
-    const streamUrl = (cfg.streamUrl || "").trim();
-    if (!streamUrl) {
-      // No live studio stream — Sonny Daze plays the bucket.
-      if (!window.CCRadioDJ) {
-        say("Player not loaded yet — try again in a moment.");
-        return;
-      }
-      if (startOnly && !window.CCRadioDJ.isStopped()) return;
-      if (window.CCRadioDJ.isStopped()) {
-        window.CCRadioDJ.start(nowPlaying);
-        setLive(true);
-        say("Cybercrowd Radio is on the air!");
-      } else {
-        window.CCRadioDJ.stop();
-        setLive(false);
-        say("Radio paused.");
-      }
-      playBtn.setAttribute("aria-label", window.CCRadioDJ.isStopped() ? "Play the radio" : "Pause the radio");
+    if (!stationStreamUrl) {
+      say("The live stream is unavailable.");
       return;
     }
-    const url = streamUrl;
     try {
       if (!audio) {
         audio = new Audio();
         audio.crossOrigin = "anonymous";
-        if (window.CCSurroundReceiver) window.CCSurroundReceiver.attach(audio, url, cfg);
-        else audio.src = url;
+        if (window.CCSurroundReceiver) window.CCSurroundReceiver.attach(audio, stationStreamUrl, cfg);
+        else audio.src = stationStreamUrl;
         audio.setAttribute("data-cc-player", "1");
         window.CCPlayerAudio = audio;
         if (window.CCEQRail) window.CCEQRail.attachTo(audio);
         audio.preload = "none";
         audio.volume = vol.value / 100;
         vol.addEventListener("input", () => (audio.volume = vol.value / 100));
+        audio.addEventListener("ended", () => setLive(false));
         audio.addEventListener("error", () => {
           setLive(false);
           say("Couldn't reach the stream — it may be offline. Try again in a bit.");
@@ -323,7 +307,6 @@
       if (playing && !startOnly) { audio.pause(); setLive(false); }
       else {
         await audio.play();
-        entryPlaybackPending = false;
         setLive(true);
       }
     } catch (_) {
@@ -334,25 +317,13 @@
 
   function startRadio() {
     if (startInFlight) return startInFlight;
-    entryPlaybackPending = true;
     startInFlight = toggleRadio(true).finally(() => { startInFlight = null; });
     return startInFlight;
   }
-  playBtn.addEventListener("click", () => {
-    entryPlaybackPending = false;
-    toggleRadio();
-  });
+  playBtn.addEventListener("click", () => toggleRadio());
   // ENTER is a start command, never a pause command. Keep the same audio across sign-in.
   window.CCToggleRadio = startRadio;
   window.CCStartRadio = startRadio;
-  window.addEventListener("cc-account-verified", () => {
-    if (entryPlaybackPending && !playing) startRadio();
-  });
-  // If the entry attempt was blocked, retry within the next real sign-in gesture,
-  // before asynchronous verification consumes browser user activation.
-  document.addEventListener("click", (event) => {
-    if (entryPlaybackPending && !playing && event.target.closest("#plaqueSigninBtn")) startRadio();
-  }, true);
 
   /* ============================================================
      3 BROADCAST MODES — switch on the fly
