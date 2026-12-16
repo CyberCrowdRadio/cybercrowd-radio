@@ -93,6 +93,13 @@ window.CCEQPopup = (function () {
         .cc-eq-popup-gain input { grid-column:1 / -1; width:100%; min-width:0; height:44px;
           margin:0; accent-color:#e0b83f; }
         .cc-eq-popup-band select { padding:0 4px; max-width:100%; min-width:0; }
+        @media (max-width:700px), (hover:none) and (pointer:coarse) {
+          .cc-eq-popup-panel { position:fixed; inset:auto 0 0; margin:0 auto; width:min(520px,100%);
+            max-height:calc(100dvh - 12px); padding-bottom:max(12px,env(safe-area-inset-bottom));
+            border-radius:12px 12px 0 0; }
+          .cc-eq-popup-close { min-height:48px; }
+          .cc-eq-popup-gain input { height:48px; }
+        }
       `;
       document.head.appendChild(style);
     }
