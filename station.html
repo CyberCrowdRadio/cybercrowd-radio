@@ -163,8 +163,21 @@
     <details id="stationCaptions">
       <summary><span class="karaoke-note" aria-hidden="true">♫</span> Karaoke</summary>
       <div class="lyric-board"><p id="stationCaptionLine"></p><p id="stationCaptionNext"></p></div>
+      <button type="button" id="karaokeEditLine" class="btn btn-secondary" style="min-height:44px" hidden>Edit lyrics</button>
+      <form id="karaokeCorrection" style="padding:12px" hidden>
+        <p id="karaokeCueTime"></p>
+        <label for="karaokeCorrectionText">Corrected lyric line</label>
+        <textarea id="karaokeCorrectionText" required rows="3" maxlength="800" style="display:block;width:100%;box-sizing:border-box;font:inherit;font-size:16px;margin:8px 0"></textarea>
+        <p style="display:flex;flex-wrap:wrap;gap:8px">
+          <button type="button" id="karaokePrevLine" class="btn btn-secondary" style="min-height:44px">Previous line</button>
+          <button type="button" id="karaokeNextLine" class="btn btn-secondary" style="min-height:44px">Next line</button>
+          <button type="submit" class="btn btn-primary" style="min-height:44px">Save correction</button>
+          <button type="button" id="karaokeCloseEdit" class="btn btn-secondary" style="min-height:44px">Close editor</button>
+        </p>
+      </form>
+      <p id="karaokeEditStatus" role="status" hidden></p>
     </details>
-    <script defer src="/cc-station-captions.js?v=karaoke-1"></script>
+    <script defer src="/cc-station-captions.js?v=karaoke-editor-1"></script>
 
     <!-- Original CyberCrowd Palm: same-origin workspace, independent of the radio receiver. -->
     <details id="stationPalm" style="width:100%;max-width:1100px;margin:16px auto;padding:0 12px;box-sizing:border-box">
