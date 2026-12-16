@@ -28,9 +28,14 @@ function make(tag, text) {
 }
 function link(label, href) {
   const node = make('a', label);
-  node.href = href;
-  node.target = '_blank';
-  node.rel = 'noopener noreferrer';
+  node.href = '#social-content-viewer';
+  node.addEventListener('click', event => {
+    event.preventDefault();
+    const viewer = window.CCSocialViewer;
+    if (!viewer?.open(href, node, viewer.platformFor(href) || 'Public profile')) {
+      status('This link could not be opened inside Palm.');
+    }
+  });
   return node;
 }
 function button(label, handler) {
@@ -61,9 +66,23 @@ async function refresh() {
     el('workspace').hidden = false;
     el('panel').hidden = false;
     el('signin').hidden = true;
-    const profileRows = profiles.filter(url => publicLink(url)).map(url => {
+    const profileLinks = profiles.filter(url => publicLink(url));
+    window.CCSocialViewer?.remember(profileLinks);
+    const profileRows = profileLinks.map(url => {
       const row = make('li','');
-      row.append(link(new URL(url).host + new URL(url).pathname, url),make('small','Profile link'));
+      const address = new URL(url);
+      const platform = window.CCSocialViewer?.platformFor(url);
+      const service = window.CCServiceCatalog?.services.find(item => item[1] === platform);
+      const profile = link(address.host + address.pathname + address.search, url);
+      if (service) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        const use = document.createElementNS(svg.namespaceURI, 'use');
+        svg.setAttribute('aria-hidden','true');
+        use.setAttribute('href','palm-icons.svg?v=catalog43#' + service[0]);
+        svg.append(use);
+        profile.prepend(svg);
+      }
+      row.append(profile,make('small','View in My Palm'));
       return row;
     });
     el('profiles').replaceChildren(...(profileRows.length ? profileRows : [make('li','No profiles attached yet.')]));
@@ -108,6 +127,20 @@ async function refresh() {
   finally { if (generation === version) el('refresh').disabled = false; }
 }
 document.addEventListener('cc-profile-attached',refresh);
+document.addEventListener('cc-profile-removed',refresh);
+// Closing the parent details panel must also release the browser session.
+const palmPanel = window.frameElement?.closest('details#stationPalm');
+if (palmPanel) {
+  const onToggle = () => {
+    const dialog = el('social-content-viewer');
+    if (palmPanel.open || !dialog.open) return;
+    // A hidden frame can defer native dialog close events until it reopens.
+    dialog.close();
+    dialog.dispatchEvent(new Event('close'));
+  };
+  palmPanel.addEventListener('toggle', onToggle);
+  window.addEventListener('pagehide', () => palmPanel.removeEventListener('toggle', onToggle), {once:true});
+}
 el('refresh').onclick = refresh;
 el('add').onsubmit = async event => {
   event.preventDefault();
