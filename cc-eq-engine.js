@@ -35,7 +35,18 @@ DIALS, NOT LAW (change these numbers and the job stays the same):
 'use strict';
 
 window.CCEQEngine = (function () {
-  var BAND_FREQS = [60, 250, 1000, 4000, 10000];
+  var BAND_FREQS = [
+    31.5, 40, 50, 63, 80, 100, 125,
+    160, 200, 250, 315, 400,
+    500, 630, 800, 1000, 1250, 1600,
+    2000, 2500, 3150, 4000, 5000,
+    6300, 8000, 10000, 12500
+  ];
+  var REGION_STARTS = [0, 7, 12, 18, 23, 27];
+  var REGION_CENTERS = [63, 250, 1000, 4000, 10000];
+  var WIDTH_Q = { narrow: 7, standard: 4.32, wide: 2.15 };
+  var bandGains = BAND_FREQS.map(function () { return 0; });
+  var bandWidths = BAND_FREQS.map(function () { return 'standard'; });
   var GAIN_DB = 12;
 
   var ctx = null;
@@ -56,8 +67,8 @@ window.CCEQEngine = (function () {
       node = ctx.createBiquadFilter();
       node.type = 'peaking';
       node.frequency.value = BAND_FREQS[i];
-      node.Q.value = 1;
-      node.gain.value = 0;
+      node.Q.value = WIDTH_Q[bandWidths[i]];
+      node.gain.value = bandGains[i];
       filters.push(node);
     }
     for (i = 0; i < filters.length - 1; i++) {
@@ -117,12 +128,30 @@ window.CCEQEngine = (function () {
   }
 
   function setBand(index, db) {
-    if (!filters[index]) return false;
+    if (BAND_FREQS[index] === undefined || !Number.isFinite(db)) return false;
     if (db > GAIN_DB) db = GAIN_DB;
     if (db < -GAIN_DB) db = -GAIN_DB;
-    filters[index].gain.value = db;
+    bandGains[index] = db;
+    if (filters[index]) filters[index].gain.value = db;
     return true;
   }
+  function setWidth(index, width) {
+    if (BAND_FREQS[index] === undefined || !Object.hasOwn(WIDTH_Q, width)) return false;
+    bandWidths[index] = width;
+    if (filters[index]) filters[index].Q.value = WIDTH_Q[width];
+    return true;
+  }
+
+  function region(index) {
+    if (REGION_CENTERS[index] === undefined) return null;
+    var start = REGION_STARTS[index];
+    return {
+      start: start,
+      center: BAND_FREQS.indexOf(REGION_CENTERS[index]),
+      frequencies: BAND_FREQS.slice(start, REGION_STARTS[index + 1])
+    };
+  }
+
   function ceilingCurve() {
     var curve = new Float32Array(2049);
     var knee = 0.84;
@@ -137,8 +166,8 @@ window.CCEQEngine = (function () {
   }
 
   function stereoBoost(volume) {
-    // Ramp from unity at 80% to +4 dB at full volume.
-    var db = 20 * Math.max(0, volume - 0.8);
+    // Ramp from unity at 80% to +8 dB at full volume.
+    var db = 40 * Math.max(0, volume - 0.8);
     return Math.pow(10, db / 20);
   }
 
@@ -161,8 +190,9 @@ window.CCEQEngine = (function () {
 
   function reset() {
     var i;
-    for (i = 0; i < filters.length; i++) {
-      filters[i].gain.value = 0;
+    for (i = 0; i < BAND_FREQS.length; i++) {
+      setBand(i, 0);
+      setWidth(i, 'standard');
     }
   }
 
@@ -227,6 +257,9 @@ window.CCEQEngine = (function () {
     playOverlay: playOverlay,
     attach: attach,
     setBand: setBand,
+    setWidth: setWidth,
+    getWidth: function (index) { return bandWidths[index]; },
+    region: region,
     setVolume: setVolume,
     reset: reset,
     detach: detach,

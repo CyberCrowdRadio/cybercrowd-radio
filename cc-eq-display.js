@@ -1,5 +1,5 @@
 /* CYBERCROWD RADIO — golden equalizer in the tuner.
-   OPEN EQ opens all five existing faders in a separate dialog; RESET keeps its own job.
+   OPEN EQ opens all 27 faders in a separate dialog; RESET keeps its own job.
    The full dialog scrolls between faders with its arrows and moves by its title bar.
    One job, one spot: the little area that says CYBERCROWD RADIO.
    That little spot used to be a red needle going left and right.
@@ -77,7 +77,17 @@ window.CCEQDisplay = (function () {
     { label: "Voice", freqs: [700, 1000, 1400], fader: 2 },
     { label: "4000", freqs: [2800, 4000, 5600], fader: 3 },
     { label: "Top", freqs: [7000, 10000, 14000], fader: 4 }
-  ];
+  ].map(function (band) {
+    var region = window.CCEQEngine.region(band.fader);
+    band.fader = region.center;
+    band.bandIndexes = band.freqs.map(function (hz) {
+      var best = region.frequencies.reduce(function (closest, next, n) {
+        return Math.abs(Math.log(next / hz)) < Math.abs(Math.log(region.frequencies[closest] / hz)) ? n : closest;
+      }, 0);
+      return region.start + best;
+    });
+    return band;
+  });
   var TOTAL = 15;
   var GOLD = "#c9a227";
   var GOLD_BRIGHT = "#ffd700";
@@ -191,7 +201,7 @@ window.CCEQDisplay = (function () {
         hz = BANDS[i].freqs[j];
         bin = Math.max(1, Math.min(data.length - 1, Math.floor(hz / nyquist * data.length)));
         levelDb = data[bin];
-        gain = faderGain(BANDS[i].fader);
+        gain = faderGain(BANDS[i].bandIndexes[j]);
         target = Math.max(0, Math.min(1, (levelDb + 90) / 90)) * gain;
         if (target > 1) target = 1;
         speed = target > levels[idx] ? 30 : 10;
@@ -227,7 +237,7 @@ window.CCEQDisplay = (function () {
     styleEl.setAttribute("data-cc-eq-display", "1");
     styleEl.textContent =
       ".cc-eq-seat{display:flex;flex-direction:column;gap:8px}" +
-      ".cc-eq-display-panel{order:1;position:relative;background:#000000;border:1px solid #c9a227;border-radius:16px;box-shadow:inset 0 1px #c9a22733,0 8px 20px #00000020;overflow:hidden;color:#c9a227;font-family:monospace;font-size:11px;width:100%}" +
+      ".cc-eq-display-panel{order:1;position:relative;z-index:2;background:#000000;border:1px solid #c9a227;border-radius:16px;box-shadow:inset 0 1px #c9a22733,0 8px 20px #00000020;overflow:hidden;color:#c9a227;font-family:monospace;font-size:11px;width:100%}" +
       ".cc-eq-display-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid #c9a22733}" +
       ".cc-eq-display-title{font-size:10px;letter-spacing:1.5px;color:#ffd700}" +
       ".cc-eq-display-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#ffd700;margin-right:8px}" +
@@ -241,12 +251,13 @@ window.CCEQDisplay = (function () {
       ".cc-eq-popup-root{order:3}" +
       ".cc-eq-popup-row{display:none !important}" +
       ".cc-eq-seat-faders{order:4;display:none !important}" +
-      ".cc-eq-all-dialog{box-sizing:border-box;width:min(680px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);min-width:0;overflow:auto;margin:auto;padding:16px;background:#181a1c;color:#f2eee3;border:2px solid #c9a227;border-radius:10px;box-shadow:0 16px 60px #000b}" +
+      ".cc-eq-all-dialog{box-sizing:border-box;width:min(920px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);min-width:0;overflow:auto;margin:auto;padding:16px;background:#181a1c;color:#f2eee3;border:2px solid #c9a227;border-radius:10px;box-shadow:0 16px 60px #000b}" +
       ".cc-eq-all-dialog::backdrop{background:#0008}" +
       ".cc-eq-all-dialog-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:12px;font:600 20px monospace;cursor:move;touch-action:none}" +
       ".cc-eq-all-dialog-close{min-width:48px;min-height:48px;border:1px solid #c9a227;border-radius:6px;background:#080a0b;color:#f2eee3;font:inherit;cursor:pointer}" +
       ".cc-eq-all-dialog .cc-eq-seat-faders{display:flex !important;width:100%;min-width:0;max-width:100%;overflow-x:auto;justify-content:flex-start;overscroll-behavior-x:contain}" +
-      ".cc-eq-all-dialog .cc-eq-faders{flex-shrink:0;margin:0}" +
+      ".cc-eq-all-dialog .cc-eq-faders{flex-shrink:0;margin:0;gap:2px}" +
+      ".cc-eq-all-dialog .cc-eq-fader input[type=range]{width:76px;min-width:76px;height:242px;margin:0 2px;background-size:76px 242px}" +
       ".cc-eq-all-dialog-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;font:14px monospace}" +
       ".cc-eq-all-dialog-nav[hidden]{display:none}" +
       ".cc-eq-all-dialog-nav button{min-width:48px;min-height:44px;border:1px solid #c9a227;border-radius:6px;background:#080a0b;color:#f2eee3;font:24px monospace;cursor:pointer}" +
@@ -294,7 +305,7 @@ window.CCEQDisplay = (function () {
       heading.title = "Drag to move equalizer";
       var title = document.createElement("span");
       title.id = "ccEqAllTitle";
-      title.textContent = "EQUALIZER";
+      title.textContent = "27-BAND EQ";
       var closeButton = document.createElement("button");
       closeButton.type = "button";
       closeButton.className = "cc-eq-all-dialog-close";
@@ -306,7 +317,7 @@ window.CCEQDisplay = (function () {
       var navigation = document.createElement("div");
       navigation.className = "cc-eq-all-dialog-nav";
       navigation.hidden = true;
-      navigation.innerHTML = '<button type="button" aria-label="Previous faders">&#9664;</button><span>Scroll faders</span><button type="button" aria-label="Next faders">&#9654;</button>';
+      navigation.innerHTML = '<button type="button" aria-label="Previous faders">&#9664;</button><span>Swipe or use arrows</span><button type="button" aria-label="Next faders">&#9654;</button>';
       var previousFaders = navigation.firstElementChild;
       var nextFaders = navigation.lastElementChild;
       function updateFaderNavigation() {
@@ -369,7 +380,7 @@ window.CCEQDisplay = (function () {
       openButton.setAttribute("aria-controls", dialog.id);
       openButton.setAttribute("aria-haspopup", "dialog");
       openButton.setAttribute("aria-expanded", "false");
-      openButton.title = "Open all five sound adjustments";
+      openButton.title = "Open all 27 equalizer bands";
       openButton.addEventListener("click", function () {
         if (window.CCEQPopup && window.CCEQPopup.close) window.CCEQPopup.close();
         if (!dialog.open) dialog.showModal();

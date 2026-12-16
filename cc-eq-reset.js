@@ -60,6 +60,7 @@ window.CCEQReset = (function () {
     var i;
     var ok = false;
     if (hasFaders()) {
+      if (hasEngine()) window.CCEQEngine.reset();
       vals = window.CCEQFaders.values();
       if (vals.length) {
         for (i = 0; i < vals.length; i++) {

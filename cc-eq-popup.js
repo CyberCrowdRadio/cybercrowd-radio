@@ -1,57 +1,5 @@
-/* CYBERCROWD RADIO — equalizer popup fader, swipe only, ONE window.
-   One job: one popup window for one fader at a time, with swipe to the
-   next fader. Not five windows, not five files. Five buttons pick which
-   band is inside the one window, swipe moves the band inside the same
-   window, close closes the one window.
-   Buttons, generic only, in order, left to right: Bass, 250, Voice, 4000, Top.
-   James will design the button differently later. Generic button now is
-   placeholder only, tap whichever one of the five, that one pops up.
-   Tap a button, that fader pops up, big, in the popup, with its label
-   and its dB number, and you control that one fader.
-   SWIPE, CONTINUOUS, straight line, NOT a full circle:
-   Swipe left to right, right to left, again and again, inside one box.
-   Five things in a swipe box, straight line, left to right, right to left.
-   Tap any of the five buttons, that fader pops up, then swipe repeatedly
-   to any other fader, from one to all other four, from center to outer
-   to center back to outer, fun by choosing direction each time.
-   Bass, leftmost: swipe right repeatedly, Bass to 250 to Voice to 4000 to Top.
-   Swipe left at Bass does nothing, because there is no fader to the left.
-   Top, rightmost: swipe left repeatedly, Top to 4000 to Voice to 250 to Bass.
-   Swipe right at Top does nothing, because there is no fader to the right.
-   Center three, 250, Voice, 4000: swipe left OR swipe right, both, repeatedly.
-   250: left to Bass, right to Voice, then on to 4000, Top, or back.
-   Voice: left to 250, right to 4000, then on to either end, or back.
-   4000: left to Voice, right to Top, then on to either end, or back.
-   Bass and Top are NOT attached. NO full circle, NO wrap, NO Bass to Top jump.
-   A full circle would cause a problem with what James wants, so it is out.
-   Swipe meaning in this file, plain, so there is no inversion:
-   swipe right = move right in the button list, index + 1.
-   swipe left = move left in the button list, index - 1.
-   Finger swipe right is a finger move to the right, more than 50 pixels.
-   Finger swipe left is a finger move to the left, more than 50 pixels.
-   If your ear / hand says that direction feels backwards on the phone,
-   flip one sign in the swipe code, one line, and it is the other way.
-   That is a dial, not a rebuild.
-   Arrows do the same job for laptop / mouse, no swipe needed:
-   left arrow = move left in the list, right arrow = move right.
-   Arrows at the edges are disabled, same edge rule as swipe.
-   Close: tap X, or tap the same button again, popup pops down.
-   Values stay where you left them, close does not reset.
-   Sound: popup talks to the working faders first, then to the engine.
-   It does NOT touch faders, engine, rail, gate, trial, or display files.
-   Working faders row stays standing, popup and row stay in sync,
-   because popup sets the same value the row sets, and reads the same
-   value the row reads. Display above still shows the fader move,
-   because display reads fader values live.
-   Gate / trial: popup mounts inside the EQ seat, so a mounted gate
-   blocks it for visitors exactly as it blocks the row, and owner
-   bypass, no gate mounted, leaves it free for owner. No gate change here.
-   Mount: buttons row and top-layer popup dialog insert into the EQ seat,
-   before the faders row, so you can test popup without removing the
-   working row. If no EQ seat is found, this file builds nothing.
-   This file alone does nothing visible until station.html loads it
-   after mount, same wiring rule as display.
-*/
+/* The five station shortcuts open their frequency regions. Each region
+   exposes its individual bands, with gain and filter width for each band. */
 "use strict";
 window.CCEQPopup = (function () {
   var LABELS = ["Bass", "250", "Voice", "4000", "Top"];
@@ -63,6 +11,8 @@ window.CCEQPopup = (function () {
   var labelEl = null;
   var valueEl = null;
   var sliderEl = null;
+  var frequencyEl = null;
+  var widthEl = null;
   var leftBtn = null;
   var rightBtn = null;
   var touchX = null;
@@ -72,12 +22,6 @@ window.CCEQPopup = (function () {
       if (window.CCEQFaders && window.CCEQFaders.values) {
         var v = window.CCEQFaders.values();
         if (v && v.length > i) return v[i];
-      }
-    } catch (e) {}
-    try {
-      if (window.CCEQEngine && window.CCEQEngine.bands) {
-        var b = window.CCEQEngine.bands();
-        if (b && b.length > i) return b[i];
       }
     } catch (e) {}
     return 0;
@@ -113,11 +57,25 @@ window.CCEQPopup = (function () {
     }
     popup.style.display = "block";
     if (!popup.open) popup.showModal();
-    val = getValue(index);
+    var region = window.CCEQEngine.region(index);
+    if (frequencyEl.dataset.region !== String(index)) {
+      frequencyEl.replaceChildren();
+      region.frequencies.forEach(function (hz, offset) {
+        var option = document.createElement('option');
+        option.value = region.start + offset;
+        option.textContent = hz >= 1000 ? hz / 1000 + ' kHz' : hz + ' Hz';
+        frequencyEl.appendChild(option);
+      });
+      frequencyEl.value = region.center;
+      frequencyEl.dataset.region = index;
+    }
+    var band = Number(frequencyEl.value);
+    val = getValue(band);
+    widthEl.value = window.CCEQEngine.getWidth(band);
     labelEl.textContent = LABELS[index];
     valueEl.textContent = fmt(val);
     sliderEl.value = val;
-    sliderEl.setAttribute("aria-label", LABELS[index] + " gain");
+    sliderEl.setAttribute("aria-label", frequencyEl.selectedOptions[0].textContent + " gain");
     sliderEl.setAttribute("aria-valuetext", fmt(val) + " dB");
     leftBtn.disabled = index <= 0;
     rightBtn.disabled = index >= LABELS.length - 1;
@@ -150,7 +108,7 @@ window.CCEQPopup = (function () {
   function onTouchStart(e) {
     if (!e.touches || !e.touches.length) return;
     touchX = null;
-    if (e.target.closest('input,button')) return;
+    if (e.target.closest('input,button,select,label')) return;
     touchX = e.touches[0].clientX;
   }
 
@@ -186,6 +144,9 @@ window.CCEQPopup = (function () {
       ".cc-eq-popup-body{display:flex;gap:16px;align-items:center;justify-content:center;margin-top:12px}" +
       ".cc-eq-popup-arrow{font:inherit;font-size:28px;color:#e4ece6;background:#ffffff04;border:1px solid #ffffff16;padding:11px 18px;cursor:pointer}" +
       ".cc-eq-popup-arrow:disabled{opacity:.3;cursor:default}" +
+      ".cc-eq-popup-options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}" +
+      ".cc-eq-popup-options label{display:grid;gap:6px;color:#f2eee3}" +
+      ".cc-eq-popup-options select{width:100%;min-height:44px;background:#111;color:#f2eee3;border:1px solid #c9a227;border-radius:4px;padding:5px;font:inherit}" +
       ".cc-eq-popup-slider{writing-mode:vertical-lr;direction:rtl;height:180px;width:44px;accent-color:#a6ff35}";
     document.head.appendChild(styleEl);
     root = document.createElement("div");
@@ -212,11 +173,20 @@ window.CCEQPopup = (function () {
     popup.addEventListener("cancel", function (ev) { ev.preventDefault(); closePopup(); });
     popup.innerHTML =
       '<div class="cc-eq-popup-head"><span class="cc-eq-popup-label" id="ccEqPopupLabel">Voice</span><span class="cc-eq-popup-value" id="ccEqPopupValue">0</span><button type="button" class="cc-eq-popup-close" id="ccEqPopupClose">X</button></div>' +
-      '<div class="cc-eq-popup-body"><button type="button" class="cc-eq-popup-arrow" id="ccEqPopupLeft">&lt;</button><input type="range" min="-12" max="12" step="1" value="0" class="cc-eq-popup-slider" id="ccEqPopupSlider" orient="vertical"><button type="button" class="cc-eq-popup-arrow" id="ccEqPopupRight">&gt;</button></div>' +
-      '<div style="text-align:center;color:#67746e;font-size:9px;margin-top:12px">Swipe left or right, again and again, straight line, no circle. Bass to Top by going through all five, not by jumping.</div>';
+      '<div class="cc-eq-popup-options"><label>Frequency<select id="ccEqPopupFrequency"></select></label><label>Width<select id="ccEqPopupWidth"><option value="narrow">Narrow</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label></div>' +
+      '<div class="cc-eq-popup-body"><button type="button" class="cc-eq-popup-arrow" id="ccEqPopupLeft">&lt;</button><input type="range" min="-12" max="12" step="1" value="0" class="cc-eq-popup-slider" id="ccEqPopupSlider" orient="vertical"><button type="button" class="cc-eq-popup-arrow" id="ccEqPopupRight">&gt;</button></div>';
     labelEl = popup.querySelector("#ccEqPopupLabel");
     valueEl = popup.querySelector("#ccEqPopupValue");
     sliderEl = popup.querySelector("#ccEqPopupSlider");
+    frequencyEl = popup.querySelector("#ccEqPopupFrequency");
+    widthEl = popup.querySelector("#ccEqPopupWidth");
+    frequencyEl.addEventListener("change", render);
+    widthEl.addEventListener("change", function () {
+      if (window.CCEQGate.getAccess() !== "locked") {
+        window.CCEQEngine.setWidth(Number(frequencyEl.value), widthEl.value);
+      }
+      render();
+    });
     leftBtn = popup.querySelector("#ccEqPopupLeft");
     rightBtn = popup.querySelector("#ccEqPopupRight");
     popup.querySelector("#ccEqPopupClose").addEventListener("click", closePopup);
@@ -225,7 +195,7 @@ window.CCEQPopup = (function () {
     sliderEl.addEventListener("input", function () {
       var v = parseInt(sliderEl.value, 10) || 0;
       if (index >= 0) {
-        setValue(index, v);
+        setValue(Number(frequencyEl.value), v);
         valueEl.textContent = fmt(v);
         sliderEl.setAttribute("aria-valuetext", fmt(v) + " dB");
       }
