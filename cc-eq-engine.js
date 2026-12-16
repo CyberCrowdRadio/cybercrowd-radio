@@ -45,6 +45,7 @@ window.CCEQEngine = (function () {
   var masterGain = null;
   var stereoGain = null;
   var peakCompressor = null;
+  var stereoCeiling = null;
   var lastVolume = 0.8;
 
   function buildChain() {
@@ -76,7 +77,10 @@ window.CCEQEngine = (function () {
       peakCompressor.release.value = 0.12;
       output.connect(stereoGain);
       stereoGain.connect(peakCompressor);
-      output = peakCompressor;
+      stereoCeiling = ctx.createWaveShaper();
+      stereoCeiling.curve = ceilingCurve();
+      peakCompressor.connect(stereoCeiling);
+      output = stereoCeiling;
     }
     output.connect(masterGain);
     masterGain.connect(ctx.destination);
@@ -119,6 +123,19 @@ window.CCEQEngine = (function () {
     filters[index].gain.value = db;
     return true;
   }
+  function ceilingCurve() {
+    var curve = new Float32Array(2049);
+    var knee = 0.84;
+    var headroom = 0.96 - knee;
+    for (var i = 0; i < curve.length; i++) {
+      var sample = i / 1024 - 1;
+      var level = Math.abs(sample);
+      curve[i] = level <= knee ? sample
+        : Math.sign(sample) * (knee + headroom * Math.tanh((level - knee) / headroom));
+    }
+    return curve;
+  }
+
   function stereoBoost(volume) {
     // Ramp from unity at 80% to +4 dB at full volume.
     var db = 20 * Math.max(0, volume - 0.8);
@@ -160,8 +177,10 @@ window.CCEQEngine = (function () {
     element = null;
     if (stereoGain) stereoGain.disconnect();
     if (peakCompressor) peakCompressor.disconnect();
+    if (stereoCeiling) stereoCeiling.disconnect();
     stereoGain = null;
     peakCompressor = null;
+    stereoCeiling = null;
     if (masterGain) {
       try { masterGain.disconnect(); } catch (e) {}
       masterGain = null;
