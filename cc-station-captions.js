@@ -13,15 +13,18 @@
   let history = [], locked, generation = 0, worker, busy = false, lastSearch = -Infinity, epoch = 0;
 
   const editButton = document.querySelector("#karaokeEditLine");
+  const scriptButton = document.querySelector("#karaokeEditScript");
   const editorForm = document.querySelector("#karaokeCorrection");
   const editText = document.querySelector("#karaokeCorrectionText");
+  const editLabel = editorForm.querySelector('label[for="karaokeCorrectionText"]');
   const previousLine = document.querySelector("#karaokePrevLine");
   const nextLine = document.querySelector("#karaokeNextLine");
   const editStatus = document.querySelector("#karaokeEditStatus");
   const cueTime = document.querySelector("#karaokeCueTime");
   const saveButton = editorForm.querySelector('[type="submit"]');
+  const closeEditor = document.querySelector("#karaokeCloseEdit");
   const corrections = new Map();
-  const requested = new Set();
+  const requested = new Map();
   const savedHere = new Map();
   let visibleCue, editing, saving = false;
 
@@ -33,7 +36,8 @@
   function syncEditorAccess() {
     const owner = isOwner();
     editButton.hidden = !owner;
-    editButton.disabled = !visibleCue || Boolean(editing);
+    scriptButton.hidden = !owner;
+    scriptButton.disabled = editButton.disabled = !visibleCue || Boolean(editing) || saving;
     if (!owner) {
       editing = null;
       editorForm.hidden = true;
@@ -52,45 +56,62 @@
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
   }
 
-  async function loadCorrections(key) {
-    if (requested.has(key) || !window.CCAuthority) return;
-    requested.add(key);
-    try {
-      const result = await window.CCAuthority.ask("/api/caption-corrections", {action: "list", record: key});
-      if (!result?.success || !Array.isArray(result.corrections)) return;
-      const validated = new Map();
-      for (const {index, signature, text} of result.corrections) {
-        const cue = records[key]?.cues[index];
-        if (cue && typeof text === "string" && signature === await signatureFor(cue)) {
-          validated.set(index, text);
-        }
+  function loadCorrections(key) {
+    if (requested.has(key)) return requested.get(key);
+    const request = fetchCorrections(key).catch(() => false);
+    requested.set(key, request);
+    return request;
+  }
+
+  async function fetchCorrections(key) {
+    const result = await window.CCAuthority?.ask("/api/caption-corrections", {action: "list", record: key});
+    if (!result?.success || !Array.isArray(result.corrections)) return false;
+    const validated = new Map();
+    for (const {index, signature, text} of result.corrections) {
+      const cue = records[key]?.cues[index];
+      if (cue && typeof text === "string" && signature === await signatureFor(cue)) {
+        validated.set(index, text);
       }
-      for (const [index, text] of savedHere.get(key) || []) validated.set(index, text);
-      corrections.set(key, validated);
-    } catch (_) {
-      // Generated captions remain usable when the correction service is unavailable.
     }
+    for (const [index, text] of savedHere.get(key) || []) validated.set(index, text);
+    corrections.set(key, validated);
+    return true;
   }
 
   function lineText(key, index) {
     return corrections.get(key)?.get(index) ?? records[key]?.cues[index]?.[2];
   }
 
+  function scriptLine(key, index) {
+    return lineText(key, index).replace(/\r?\n/g, " ").trim();
+  }
+
   function showEditorLine() {
-    const {key, index} = editing;
+    const {key, index, full} = editing;
     const cues = records[key].cues;
+    previousLine.hidden = nextLine.hidden = full;
+    previousLine.disabled = saving || index === 0;
+    nextLine.disabled = saving || index + 1 === cues.length;
+    editText.disabled = saving;
+    saveButton.disabled = closeEditor.disabled = saving;
+    editText.rows = full ? 14 : 3;
+    if (full) {
+      editText.removeAttribute("maxlength");
+      editLabel.textContent = "Entire script";
+      cueTime.textContent = cues.length + " timed lines";
+      editText.value = editing.script;
+      return;
+    }
+    editText.maxLength = 800;
+    editLabel.textContent = "Corrected lyric line";
     const seconds = Math.floor(cues[index][0]);
     const time = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
     cueTime.textContent = "Line " + (index + 1) + " of " + cues.length + " · " + time;
     editText.value = editing.drafts.get(index) ?? lineText(key, index);
-    previousLine.disabled = saving || index === 0;
-    nextLine.disabled = saving || index + 1 === cues.length;
-    editText.disabled = saving;
-    saveButton.disabled = saving;
   }
 
   function moveLine(direction) {
-    if (!editing || saving) return;
+    if (!editing || editing.full || saving) return;
     const target = editing.index + direction;
     if (target < 0 || target >= records[editing.key].cues.length) return;
     editing.drafts.set(editing.index, editText.value);
@@ -99,57 +120,106 @@
     showEditorLine();
   }
 
-  editButton.addEventListener("click", () => {
-    if (!isOwner() || !visibleCue || saving) return;
-    editing = {...visibleCue, drafts: new Map()};
+  async function openEditor(full) {
+    if (!isOwner() || !visibleCue || editing || saving) return;
+    const current = {...visibleCue, full, drafts: new Map()};
+    editing = current;
+    syncEditorAccess();
+    if (full) {
+      if (!await loadCorrections(current.key)) {
+        if (editing === current) {
+          requested.delete(current.key);
+          editing = null;
+          syncEditorAccess();
+          message("Could not load saved lyrics. Try again.");
+        }
+        return;
+      }
+      if (editing !== current || !isOwner()) return;
+      current.script = records[current.key].cues.map((_, index) => scriptLine(current.key, index)).join("\n");
+    }
     editorForm.hidden = false;
     message("");
-    syncEditorAccess();
     showEditorLine();
     editText.focus();
-  });
+  }
+
+  editButton.addEventListener("click", () => openEditor(false));
+  scriptButton.addEventListener("click", () => openEditor(true));
   previousLine.addEventListener("click", () => moveLine(-1));
   nextLine.addEventListener("click", () => moveLine(1));
-  document.querySelector("#karaokeCloseEdit").addEventListener("click", () => {
+  closeEditor.addEventListener("click", () => {
+    const opener = editing?.full ? scriptButton : editButton;
     editing = null;
     editorForm.hidden = true;
     message("");
     syncEditorAccess();
-    editButton.focus();
+    opener.focus();
   });
   ["cc-account-verified", "cc-account-cleared"].forEach(event => window.addEventListener(event, syncEditorAccess));
   syncEditorAccess();
+
+  async function saveLine(key, index, text, session) {
+    const signature = await signatureFor(records[key].cues[index]);
+    const result = await window.CCAuthority.ask("/api/caption-corrections", {
+      action: "save", session, record: key, index, signature, text
+    });
+    if (!result?.success) throw new Error(result?.error === "authority-unreachable"
+      ? "Could not reach the station to save. Try again."
+      : result?.error || "The station could not confirm the save.");
+    if (!savedHere.has(key)) savedHere.set(key, new Map());
+    if (!corrections.has(key)) corrections.set(key, new Map());
+    savedHere.get(key).set(index, text);
+    corrections.get(key).set(index, text);
+  }
 
   editorForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (!editing || saving || !isOwner()) return;
     const current = editing;
-    const {key, index} = current;
+    const {key, index, full} = current;
     const text = editText.value.trim();
-    if (!text) { message("Enter the corrected line."); return; }
-    editing.drafts.set(index, text);
+    if (!text) { message("Enter the corrected lyrics."); return; }
+    let changes;
+    if (full) {
+      current.script = editText.value;
+      const cues = records[key].cues;
+      const lines = text.split(/\r?\n/).map(line => line.trim());
+      if (lines.length !== cues.length || lines.some(line => !line)) {
+        message("Use " + cues.length + " nonempty lines to keep the timing.");
+        return;
+      }
+      changes = lines.map((line, index) => ({index, text: line}))
+        .filter(change => change.text !== scriptLine(key, change.index));
+    } else {
+      current.drafts.set(index, text);
+      changes = [{index, text}];
+    }
+    if (!changes.length) { message("No changes to save."); return; }
+    // The correction service stores each line in KV metadata.
+    const longLine = changes.find(change => new TextEncoder().encode(
+      JSON.stringify({index: change.index, signature: "0".repeat(64), text: change.text})
+    ).length > 950);
+    if (longLine) { message("Line " + (longLine.index + 1) + " is too long."); return; }
+
     saving = true;
     showEditorLine();
     message("Saving…");
+    let saved = 0;
     try {
-      const signature = await signatureFor(records[key].cues[index]);
-      const result = await window.CCAuthority.ask("/api/caption-corrections", {
-        action: "save", session: localStorage.getItem("ccr-session"),
-        record: key, index, signature, text
-      });
-      if (!result?.success) throw new Error(result?.error === "authority-unreachable"
-        ? "Could not reach the station to save. Try again."
-        : result?.error || "The station could not confirm the save.");
-      if (!savedHere.has(key)) savedHere.set(key, new Map());
-      if (!corrections.has(key)) corrections.set(key, new Map());
-      savedHere.get(key).set(index, text);
-      corrections.get(key).set(index, text);
-      if (editing === current) message("Correction saved.");
+      const session = localStorage.getItem("ccr-session");
+      for (const change of changes) {
+        if (editing !== current || !isOwner() || localStorage.getItem("ccr-session") !== session) return;
+        await saveLine(key, change.index, change.text, session);
+        saved++;
+      }
+      if (editing === current) message(full ? "Script saved." : "Correction saved.");
     } catch (error) {
-      if (editing === current) message(error.message);
+      if (editing === current) message(saved ? saved + " lines saved. " + error.message : error.message);
     } finally {
       saving = false;
       if (editing === current) showEditorLine();
+      syncEditorAccess();
     }
   });
 
