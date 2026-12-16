@@ -42,7 +42,7 @@ window.CCEQEngine = (function () {
     2000, 2500, 3150, 4000, 5000,
     6300, 8000, 10000, 12500
   ];
-  var REGION_STARTS = [0, 7, 12, 18, 23, 27];
+  var REGION_STARTS = [0, 6, 12, 17, 22, 27];
   var REGION_CENTERS = [63, 250, 1000, 4000, 10000];
   var WIDTH_Q = { narrow: 7, standard: 4.32, wide: 2.15 };
   var bandGains = BAND_FREQS.map(function () { return 0; });
