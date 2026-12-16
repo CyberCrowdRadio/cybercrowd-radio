@@ -28,9 +28,14 @@ function make(tag, text) {
 }
 function link(label, href) {
   const node = make('a', label);
-  node.href = href;
-  node.target = '_blank';
-  node.rel = 'noopener noreferrer';
+  node.href = '#social-content-viewer';
+  node.addEventListener('click', event => {
+    event.preventDefault();
+    const viewer = window.CCSocialViewer;
+    if (!viewer?.open(href, node, viewer.platformFor(href) || 'Public profile')) {
+      status('This link could not be opened inside Palm.');
+    }
+  });
   return node;
 }
 function button(label, handler) {
@@ -61,7 +66,9 @@ async function refresh() {
     el('workspace').hidden = false;
     el('panel').hidden = false;
     el('signin').hidden = true;
-    const profileRows = profiles.filter(url => publicLink(url)).map(url => {
+    const profileLinks = profiles.filter(url => publicLink(url));
+    window.CCSocialViewer?.remember(profileLinks);
+    const profileRows = profileLinks.map(url => {
       const row = make('li','');
       row.append(link(new URL(url).host + new URL(url).pathname, url),make('small','Profile link'));
       return row;
