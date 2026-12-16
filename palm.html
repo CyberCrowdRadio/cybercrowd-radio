@@ -16,6 +16,16 @@ main {padding:1rem 0} header {display:flex;align-items:baseline;justify-content:
 header a,li a {overflow-wrap:anywhere} .account-head {margin-bottom:1rem}
 li {display:block} li small {display:block;color:#abc6ce} li button {margin:.45rem .4rem 0 0}
 a {line-height:1.65} input {min-width:0} #events a {font-weight:bold}
+#social-content-viewer { box-sizing:border-box; width:min(96vw,70rem); max-width:none; max-height:90dvh; padding:1rem; border:1px solid #54737b; border-radius:.8rem; color:#eef7f8; background:#0b1c24 }
+#social-content-viewer::backdrop { background:rgb(0 0 0 / 72%) }
+#social-content-viewer form { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:.5rem }
+#social-content-viewer [hidden], #social-content-viewer [role="status"]:empty { display:none }
+#social-content-viewer iframe { display:block; width:100%; height:55dvh; margin-top:.75rem; border:0; background:#0b1c24 }
+#social-content-viewer button, #social-content-viewer select, #social-content-viewer input { min-height:44px }
+#social-content-viewer :is(label,select,input,button,iframe) {box-sizing:border-box;min-width:0;max-width:100%}
+#social-content-viewer header {position:sticky;top:0;background:#0b1c24;z-index:1}
+#profiles a {display:flex;align-items:center;gap:.6rem;min-height:44px;overflow-wrap:anywhere}
+#profiles svg {flex:none;width:32px;height:32px}
 </style>
 <link rel="stylesheet" href="pda.css?v=flat-map"><link rel="stylesheet" href="service-icons.css?v=category-menu"><script type="module" src="service-picker.js?v=direct-signin"></script></head><body><main>
 <div id="workspace" hidden>
@@ -32,4 +42,20 @@ a {line-height:1.65} input {min-width:0} #events a {font-weight:bold}
 </div>
 <p id="status" role="status">Checking your account…</p>
 <a id="signin" href="signin.html?return=palm" hidden>Sign in</a>
-</main><script src="cc-authority.js"></script><script src="palm.js?v=service-icons" type="module"></script><script src="config.js"></script><script type="module" src="pda-earth.js?v=flat-map"></script></body></html>
+<div id="ring-picker" hidden></div>
+<dialog id="social-content-viewer" aria-labelledby="social-content-title" hidden>
+        <header>
+          <h2 id="social-content-title" tabindex="-1"></h2>
+          <button type="button" id="social-content-close">Close</button>
+        </header>
+        <p role="status"></p>
+        <form>
+          <label id="social-saved-label" hidden>Saved profiles <select id="social-saved-profiles"></select></label>
+          <label>Platform <select id="social-content-platform"></select></label>
+          <input type="text" aria-label="Profile or public post link" placeholder="Profile or public post link" required />
+          <button type="submit">Save and view</button>
+          <button type="button" id="social-remove-link" hidden>Remove saved link</button>
+        </form>
+        <div><iframe title="Social content" sandbox allow="fullscreen" hidden></iframe></div>
+      </dialog>
+</main><script src="cc-authority.js"></script><script src="cc-social-viewer.js?v=rotator-browser"></script><script src="palm.js?v=palm-viewer-2" type="module"></script><script src="config.js"></script><script type="module" src="pda-earth.js?v=flat-map"></script></body></html>
