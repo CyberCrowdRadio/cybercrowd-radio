@@ -293,10 +293,15 @@
         else audio.src = stationStreamUrl;
         audio.setAttribute("data-cc-player", "1");
         window.CCPlayerAudio = audio;
-        if (window.CCEQRail) window.CCEQRail.attachTo(audio);
+        if (!cfg.surroundUrl) audio.dataset.ccStereoBoost = "1";
+        // The EQ graph owns listener volume when attached.
+        const attached = window.CCEQRail && window.CCEQRail.attachTo(audio);
         audio.preload = "none";
-        audio.volume = vol.value / 100;
-        vol.addEventListener("input", () => (audio.volume = vol.value / 100));
+        if (!attached) {
+          const player = audio;
+          player.volume = vol.value / 100;
+          vol.addEventListener("input", () => (player.volume = vol.value / 100));
+        }
         audio.addEventListener("ended", () => setLive(false));
         audio.addEventListener("error", () => {
           setLive(false);
