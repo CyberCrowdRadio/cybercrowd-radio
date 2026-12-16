@@ -1,7 +1,6 @@
 /* cc-signup-overlay.js — Listener signup sequence.
    Email → confirm email → finish account → automatic sign-in.
-   Listeners open and close the account form while the station plays.
-   Saved signup steps are available when listeners reopen the form. Validation stays
+   The entry curtain stays closed until the session is verified. Validation stays
    beside the form. Radio-authority verifies and creates accounts.
    This face never pauses audio or creates an account locally. */
 (function() {
@@ -87,8 +86,6 @@
     var background = [];
     var previousOverflow = document.body.style.overflow;
     var returnFocus = null;
-    var closeButton = document.getElementById('signupClose');
-    var resumeStep = 'email';
     Array.prototype.forEach.call(document.body.children, function(el) {
       if (el !== els.overlay && el.tagName !== 'SCRIPT' && el.tagName !== 'STYLE') {
         background.push({ element: el, inert: el.inert });
@@ -102,7 +99,6 @@
       background.forEach(function(item) { item.element.inert = item.inert; });
       document.body.style.overflow = previousOverflow;
     }
-    if (closeButton) closeButton.addEventListener('click', closeOverlay);
     document.addEventListener('keydown', function(e) {
       if (els.overlay.style.display === 'none') return;
       if (e.key === 'Escape') { e.preventDefault(); closeOverlay(); return; }
@@ -156,15 +152,15 @@
       if (currentStep === 'create') {
         var title = document.getElementById('accountSetupTitle');
         if (title) title.focus({ preventScroll: true });
-      } else if (opening && closeButton) {
-        closeButton.focus({ preventScroll: true });
+      } else if (!els.overlay.contains(document.activeElement)) {
+        els.overlay.focus({ preventScroll: true });
       }
     }
 
     function closeOverlay() {
+      if (!hasSession()) return false;
       chatVerification = false;
       if (els.overlay.style.display === 'none') return true;
-      if (!hasSession() && (currentStep === 'check' || currentStep === 'create')) resumeStep = currentStep;
       els.overlay.style.display = 'none';
       unlockPage();
       var focusTarget = returnFocus && returnFocus.getClientRects().length
@@ -197,7 +193,7 @@
       });
       clearIdentity();
       if (els.signinPassword) els.signinPassword.value = '';
-      resumeStep = 'email';
+      openOverlay('signin');
     }
     var signoutButton = document.createElement('button');
     signoutButton.id = 'ccSignOut';
@@ -214,6 +210,7 @@
       var stored = '';
       try { stored = localStorage.getItem('ccr-session') || ''; } catch (_) {}
       clearIdentity();
+      if (els.overlay.style.display === 'none') openOverlay('signin');
       if (!stored) return false;
       var result = null;
       try { result = await window.CCAuthority.ask('/api/session', { session: stored }); } catch (_) {}
@@ -505,7 +502,7 @@
     // Public API
     window.CCSignup = {
       open: openOverlay,
-      openSignup: function() { openOverlay(resumeStep); },
+      openSignup: function() { openOverlay('email'); },
       signOut: signOut,
       close: closeOverlay,
       verifyChat: function() {
@@ -530,6 +527,14 @@
           try { window.history.replaceState({}, '', window.location.pathname); } catch (_) {}
         }
       };
+      var savedStep = '';
+      var savedToken = '';
+      try {
+        savedStep = sessionStorage.getItem('ccr-signup-step') || '';
+        savedToken = sessionStorage.getItem('ccr-verify-token') || '';
+        els.emailInput.value = sessionStorage.getItem('cybercrowd_entry_email') || '';
+      } catch (_) {}
+      openOverlay(savedStep === 'check' || savedStep === 'signin' ? savedStep : 'email');
       if (params && params.get('token')) {
         var token = params.get('token');
         // Preserve the link through transient errors; store before removing it.
@@ -558,29 +563,21 @@
         return;
       }
       if (await verifyStoredSession()) return;
-      var savedStep = '';
-      var savedToken = '';
-      try {
-        savedStep = sessionStorage.getItem('ccr-signup-step') || '';
-        savedToken = sessionStorage.getItem('ccr-verify-token') || '';
-        els.emailInput.value = sessionStorage.getItem('cybercrowd_entry_email') || '';
-      } catch (_) {}
       if (!hasSession() && savedToken) {
         var checked = null;
         try { checked = await window.CCAuthority.ask('/api/verify-email', { token: savedToken }); } catch (_) {}
         if (checked && checked.success && checked.email) {
           if (checked.accountExists) {
             if (els.signinEmail) els.signinEmail.value = checked.email;
-            resumeStep = 'signin';
+            openOverlay('signin');
             els.signinStatus.textContent = 'Email confirmed. Sign in to your existing account.';
             return;
           }
           document.getElementById('overlayEmailDisplay').textContent = checked.email;
-          resumeStep = 'create';
+          openOverlay('create');
           return;
         }
       }
-      if (!hasSession() && savedStep === 'check') resumeStep = 'check';
     })();
   }
 
