@@ -15,7 +15,7 @@ permissions:
   contents: write
 jobs:
   transcribe:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       CAPTION_MODEL: deepdml/faster-whisper-large-v3-turbo-ct2
@@ -32,8 +32,11 @@ jobs:
         shell: bash
       - if: steps.catalog.outputs.pending == 'yes'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+            sudo apt-get "${apt_sources[@]}" update -qq
+            sudo apt-get "${apt_sources[@]}" install -y ffmpeg
+          fi
           python -m pip install --quiet numpy scipy onnxruntime faster-whisper==1.2.1
           curl -fLsS --retry 3 https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_3.onnx -o "$CAPTION_SEPARATOR"
           echo "317554b07fe1ea5279a77f2b1520a41ea4b93432560c4ffd08792c30fddf9adc  $CAPTION_SEPARATOR" | sha256sum -c -
