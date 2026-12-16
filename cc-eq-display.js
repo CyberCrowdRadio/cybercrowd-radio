@@ -264,6 +264,7 @@ window.CCEQDisplay = (function () {
       ".cc-eq-all-dialog-nav button:disabled{opacity:.3;cursor:default}" +
       ".cc-eq-seat-reset{order:5;gap:12px;flex-wrap:wrap;align-items:center}" +
       ".cc-eq-open-button{background:#000;color:#ffd700;border:2px solid #c9a227;border-radius:8px;padding:16px 24px;min-height:56px;font-size:18px;font-weight:700;letter-spacing:1px;cursor:pointer}" +
+      "@media (max-width:700px), (hover:none) and (pointer:coarse){.cc-eq-open-button{display:none !important}.cc-eq-display-labels{flex-wrap:wrap;gap:3px;margin-inline:6px}.cc-eq-display-btn{box-sizing:border-box;min-width:44px;min-height:48px;font-size:14px;touch-action:manipulation}}" +
       ".cc-eq-open-button:focus-visible{outline:3px solid #ffd700;outline-offset:3px}" +
       ".cc-eq-seat-countdown{order:6}";
     document.head.appendChild(styleEl);
@@ -381,7 +382,12 @@ window.CCEQDisplay = (function () {
       openButton.setAttribute("aria-haspopup", "dialog");
       openButton.setAttribute("aria-expanded", "false");
       openButton.title = "Open all 27 equalizer bands";
+      var groupedControls = window.matchMedia("(max-width:700px), (hover:none) and (pointer:coarse)");
+      groupedControls.addEventListener("change", function () {
+        if (groupedControls.matches && dialog.open) dialog.close();
+      });
       openButton.addEventListener("click", function () {
+        if (groupedControls.matches) return;
         if (window.CCEQPopup && window.CCEQPopup.close) window.CCEQPopup.close();
         if (!dialog.open) dialog.showModal();
         keepPopupVisible();
