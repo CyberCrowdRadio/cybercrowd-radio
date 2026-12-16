@@ -21,7 +21,8 @@ Give one listener their own equalizer for the station player.
 FUNCTION:
 Take the station audio element in this browser only, run its
 sound through a chain of filters, and hand back set and reset.
-Flat at zero means the sound arrives exactly as the DJ sent it.
+Flat EQ leaves the frequency balance unchanged. The stereo station
+can use extra gain at the top of the listener's volume slider.
 Nothing in this file touches the broadcast, the server, or any
 other listener. It never sends audio anywhere. It never stores
 anything. It has no timers and makes no network calls.
@@ -42,6 +43,8 @@ window.CCEQEngine = (function () {
   var filters = [];
   var element = null;
   var masterGain = null;
+  var stereoGain = null;
+  var peakCompressor = null;
   var lastVolume = 0.8;
 
   function buildChain() {
@@ -61,7 +64,21 @@ window.CCEQEngine = (function () {
     }
     masterGain = ctx.createGain();
     masterGain.gain.value = lastVolume;
-    filters[filters.length - 1].connect(masterGain);
+    var output = filters[filters.length - 1];
+    if (element.dataset && element.dataset.ccStereoBoost === '1') {
+      stereoGain = ctx.createGain();
+      stereoGain.gain.value = stereoBoost(lastVolume);
+      peakCompressor = ctx.createDynamicsCompressor();
+      peakCompressor.threshold.value = -3;
+      peakCompressor.knee.value = 3;
+      peakCompressor.ratio.value = 20;
+      peakCompressor.attack.value = 0.003;
+      peakCompressor.release.value = 0.12;
+      output.connect(stereoGain);
+      stereoGain.connect(peakCompressor);
+      output = peakCompressor;
+    }
+    output.connect(masterGain);
     masterGain.connect(ctx.destination);
   }
 
@@ -102,12 +119,19 @@ window.CCEQEngine = (function () {
     filters[index].gain.value = db;
     return true;
   }
+  function stereoBoost(volume) {
+    // Ramp from unity at 80% to +4 dB at full volume.
+    var db = 20 * Math.max(0, volume - 0.8);
+    return Math.pow(10, db / 20);
+  }
+
   function setVolume(v) {
     v = Number(v);
     if (isNaN(v)) return false;
     if (v < 0) v = 0;
     if (v > 1) v = 1;
     lastVolume = v;
+    if (stereoGain) stereoGain.gain.setTargetAtTime(stereoBoost(v), ctx.currentTime, 0.01);
     if (masterGain) {
       if (masterGain.gain.setTargetAtTime && ctx) {
         masterGain.gain.setTargetAtTime(v, ctx.currentTime, 0.01);
@@ -134,6 +158,10 @@ window.CCEQEngine = (function () {
     }
     filters = [];
     element = null;
+    if (stereoGain) stereoGain.disconnect();
+    if (peakCompressor) peakCompressor.disconnect();
+    stereoGain = null;
+    peakCompressor = null;
     if (masterGain) {
       try { masterGain.disconnect(); } catch (e) {}
       masterGain = null;
