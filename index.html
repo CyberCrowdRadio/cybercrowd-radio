@@ -39,33 +39,9 @@
       <a class="enter-btn" href="/station" id="enterBtn" aria-describedby="enterOffer">ENTER · LISTEN FREE</a>
       <p class="enter-note" id="enterOffer">Live radio starts with one tap. Listening is free.</p>
       <p class="landing-sub">Sign in with your verified email to open the station.</p>
-      <div aria-label="Membership and account" style="display:flex;flex-wrap:wrap;justify-content:center;gap:0.5rem 1.25rem;margin:0.6rem auto 1rem">
-        <a href="/membership" style="display:inline-flex;align-items:center;min-height:44px;padding:0 0.5rem">Membership · $3.99/month</a>
-        <a href="uidl.html" style="display:inline-flex;align-items:center;min-height:44px;padding:0 0.5rem">My account</a>
-      </div>
       <p class="landing-lede">Large library with daily mail-ins. Forgotten vinyl, mailed in and spun on the air — every donor credited by name on the honor wall.</p>
 
 
-    </section>
-
-    <!-- ============ LISTEN NOW ============ -->
-    <section class="landing-section" aria-label="Listen now">
-      <p class="eyebrow">Straight from the vault</p>
-      <h2 class="landing-h2">Listen&nbsp;Now</h2>
-      <p class="landing-sub"><strong>"Still Lethal"</strong> — the Thursday opener. Made with Suno AI.</p>
-      <p><a href="https://suno.com/playlist/fdc65faf-0313-457d-8cd4-08ad342e986e" target="_blank" rel="noopener">Listen on Suno</a></p>
-    </section>
-
-    <!-- ============ KEEP THE SIGNAL ALIVE ============ -->
-    <section class="landing-section landing-money" aria-label="Support the station">
-      <p class="eyebrow">Money keeps the needle down</p>
-      <h2 class="landing-h2">Keep&nbsp;the&nbsp;Signal&nbsp;Alive</h2>
-      <p class="landing-sub">Help keep independent radio on the air and forgotten records in rotation.</p>
-      <p><a href="/membership">CyberCrowd membership · $3.99/month</a></p>
-      <p class="money-cta" id="patreonWrap">
-        <a class="btn-patreon" id="patreonBtn" href="#" hidden>Support on Patreon</a>
-        <span class="money-soon" id="patreonSoon" hidden>Patreon page coming soon — the tip jar is being built.</span>
-      </p>
     </section>
 
   </main>
@@ -77,7 +53,6 @@
 
   <script>
     (function () {
-      var cfg = window.STATION_CONFIG || {};
       document.getElementById("landingYear").textContent = new Date().getFullYear();
 
       var enterBtn = document.getElementById("enterBtn");
@@ -94,18 +69,6 @@
         window.scrollTo(0, 0);
         document.dispatchEvent(new Event("cc-station-entered"));
       });
-
-      /* Patreon — honest when the URL isn't set yet */
-      var url = (cfg.patreonUrl || "").trim();
-      var btn = document.getElementById("patreonBtn");
-      var soon = document.getElementById("patreonSoon");
-      if (url) {
-        btn.href = url;
-        btn.hidden = false;
-      } else {
-        soon.hidden = false;
-      }
-
 
     })();
   </script>

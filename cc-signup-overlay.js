@@ -83,6 +83,25 @@
       });
     }
 
+    // Remember the requested page through email verification.
+    var destination = '';
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var requested = params.get('return');
+      var saved = JSON.parse(localStorage.getItem('ccr-station-return') || 'null');
+      var path = requested || (params.has('token') && saved && saved.expires > Date.now() ? saved.path : '');
+      if (typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') &&
+          !path.includes('\\') && !/[\u0000-\u001f]/.test(path)) {
+        var target = new URL(path, window.location.origin);
+        if (target.origin === window.location.origin && !/^\/station(?:\.html)?\/?$/.test(target.pathname)) {
+          destination = target.pathname + target.search + target.hash;
+          if (requested) localStorage.setItem('ccr-station-return', JSON.stringify({
+            path: destination, expires: Date.now() + 30 * 60 * 1000
+          }));
+        }
+      }
+    } catch (_) {}
+
     var background = [];
     var previousOverflow = document.body.style.overflow;
     var returnFocus = null;
@@ -92,10 +111,12 @@
       }
     });
     function lockPage() {
+      document.body.setAttribute("data-station-locked", "");
       background.forEach(function(item) { item.element.inert = true; });
       document.body.style.overflow = 'hidden';
     }
     function unlockPage() {
+      document.body.removeAttribute("data-station-locked");
       background.forEach(function(item) { item.element.inert = item.inert; });
       document.body.style.overflow = previousOverflow;
     }
@@ -185,9 +206,22 @@
       window.dispatchEvent(new Event('cc-account-cleared'));
     }
 
+    function stationAccess(body) {
+      return fetch('/api/station-access', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      }).then(function(response) { return response.json(); });
+    }
+
+    function clearStationAccess() {
+      stationAccess({ signOut: true }).catch(function() {});
+    }
+
     function signOut() {
       identityGeneration++;
       try { localStorage.removeItem('ccr-session'); } catch (_) {}
+      clearStationAccess();
       ['ccr-verify-token', 'ccr-signup-step', 'cybercrowd_entry_email'].forEach(function(key) {
         try { sessionStorage.removeItem(key); } catch (_) {}
       });
@@ -213,7 +247,7 @@
       if (els.overlay.style.display === 'none') openOverlay('signin');
       if (!stored) return false;
       var result = null;
-      try { result = await window.CCAuthority.ask('/api/session', { session: stored }); } catch (_) {}
+      try { result = await stationAccess({ session: stored }); } catch (_) {}
       var latest = '';
       try { latest = localStorage.getItem('ccr-session') || ''; } catch (_) {}
       if (generation !== identityGeneration || stored !== latest) return false;
@@ -235,6 +269,10 @@
       updateEntryLinks();
       closeOverlay();
       publishAccount();
+      if (destination) {
+        try { localStorage.removeItem('ccr-station-return'); } catch (_) {}
+        window.location.replace(destination);
+      }
       return true;
     }
 
