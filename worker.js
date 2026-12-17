@@ -2,6 +2,7 @@
    Serves the static station site, validates Turnstile tokens server-side,
    and sends signup verification emails through Postmark. */
 
+import { gateStationPage, PUBLIC_PAGE, stationAccess } from "./station-entry-gate.js";
 import { honorShare } from "./honor-share.js";
 import { serveSourcePosts } from "./source-posts-worker.js";
 import { creatorMedia } from "./creator-media-worker.js";
@@ -224,6 +225,12 @@ async function streamTrackKey(request, env, key, revision) {
   return new Response(full.body, { status: 200, headers: fullHeaders });
 }
 
+function privateStationPage(response) {
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", "private, no-store");
+  return new Response(response.body, { status: response.status, headers });
+}
+
 async function serveStationEntrance(request, assets) {
   const url = new URL(request.url);
   const [landing, station] = await Promise.all([
@@ -292,14 +299,28 @@ async function facebookPageStatus(request, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/station-access") return stationAccess(request, url, env.RADIO_AUTHORITY);
     if(url.pathname === "/api/creator-media") return creatorMedia(request,env,url);
     if (/^\/(?:post\/[^/]+|api\/source-posts(?:\/[^/]+)?)$/.test(url.pathname)) {
+      if (url.pathname.startsWith("/post/")) {
+        const denied = await gateStationPage(request, url, env.RADIO_AUTHORITY);
+        return denied || privateStationPage(await serveSourcePosts(request, env, url));
+      }
       return serveSourcePosts(request, env, url);
     }
     if (url.pathname === "/api/facebook-page-status") return facebookPageStatus(request, url);
 
     const plaque = /^\/honor\/([1-9]\d{0,12})(\.png)?$/.exec(url.pathname);
-    if (plaque && ["GET","HEAD"].includes(request.method)) return honorShare(request, Number(plaque[1]), Boolean(plaque[2]));
+    if (plaque && ["GET","HEAD"].includes(request.method)) {
+      if (!plaque[2]) {
+        const denied = await gateStationPage(request, url, env.RADIO_AUTHORITY);
+        return denied || privateStationPage(await honorShare(request, Number(plaque[1]), false));
+      }
+      return honorShare(request, Number(plaque[1]), Boolean(plaque[2]));
+    }
+    if (/^\/login(?:\.html)?\/?$/.test(url.pathname) && ["GET", "HEAD"].includes(request.method)) {
+      return Response.redirect(new URL("/signin" + url.search, url), 302);
+    }
     if (url.pathname === "/" && (request.method === "GET" || request.method === "HEAD")) {
       return serveStationEntrance(request, env.ASSETS);
     }
@@ -408,6 +429,17 @@ export default {
     }
 
     /* Everything else: the static station site. */
-    return env.ASSETS.fetch(request);
+    let asset = await env.ASSETS.fetch(request);
+    if (PUBLIC_PAGE.test(url.pathname)) return asset;
+    if (asset.status === 304) {
+      const headers = new Headers(request.headers);
+      headers.delete("If-None-Match");
+      headers.delete("If-Modified-Since");
+      asset = await env.ASSETS.fetch(new Request(request, { headers }));
+    }
+    if (!asset.ok ||
+        !asset.headers.get("Content-Type")?.includes("text/html")) return asset;
+    const denied = await gateStationPage(request, url, env.RADIO_AUTHORITY);
+    return denied || privateStationPage(asset);
   },
 };

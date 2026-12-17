@@ -3,13 +3,7 @@
   "assets": {
     "binding": "ASSETS",
     "directory": ".",
-    "run_worker_first": [
-      "/",
-      "/honor/*",
-      "/post/*",
-      "/api/source-posts",
-      "/api/source-posts/*"
-    ]
+    "run_worker_first": true
   },
   "compatibility_date": "2026-10-12",
   "main": "worker.js",
@@ -17,6 +11,7 @@
   "observability": {
     "enabled": true
   },
+  "services": [{ "binding": "RADIO_AUTHORITY", "service": "radio-authority" }],
   "r2_buckets": [
     {
       "binding": "MEMBERS",
