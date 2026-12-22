@@ -48,7 +48,8 @@ window.CCEQGate = (function () {
   var VALUE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'];
 
   function isControl(t) {
-    return !!t && (t.tagName === 'INPUT' || t.tagName === 'BUTTON');
+    return !!t && (t.tagName === 'INPUT' || t.tagName === 'BUTTON') &&
+      !t.matches('.cc-eq-all-dialog-close, .cc-eq-popup-close');
   }
 
   function callJoin() {

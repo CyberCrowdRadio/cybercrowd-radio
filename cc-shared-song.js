@@ -1,4 +1,4 @@
-/* Play a shared recording on the station player, then return to its entrance. */
+/* Play a shared recording in the standalone mini player, then return to its entrance. */
 (function () {
   'use strict';
 
@@ -59,6 +59,7 @@
       playButton.setAttribute('aria-label', 'Pause shared song');
     });
     audio.addEventListener('pause', () => {
+      if (finished || unavailable) return;
       showPlaying(false);
       title.textContent = label;
       playButton.setAttribute('aria-label', 'Play shared song');
@@ -75,7 +76,7 @@
     play();
 
     return {
-      play,
+      audio, track, entrance: entrance.href, play,
       toggle() { if (unavailable || audio.paused) play(); else audio.pause(); },
       leave: enterStation
     };
@@ -93,36 +94,49 @@
       if (!link.value || !isOwner()) return;
       try {
         await navigator.clipboard.writeText(link.value);
-        status.textContent = 'Comeback link copied.';
+        status.textContent = 'Song link copied.';
       } catch (_) {
         link.select();
-        status.textContent = 'Select and copy the comeback link.';
+        status.textContent = 'Select and copy the song link.';
       }
     });
     let tracks, loading;
 
-    function refreshAccess() { cabinet.hidden = !isOwner(); }
+    function refreshAccess() {
+      cabinet.hidden = !isOwner();
+      if (cabinet.hidden) {
+        cabinet.open = false;
+        tracks = null;
+        link.hidden = copy.hidden = true;
+        link.value = search.value = status.textContent = '';
+        results.replaceChildren();
+      }
+    }
     function render() {
       results.replaceChildren();
       const query = search.value.trim().toLowerCase();
-      if (!query || !tracks || !isOwner()) return;
+      if (!tracks || !isOwner()) return;
       const matches = tracks.filter(track => track.title.toLowerCase().includes(query)).slice(0, 20);
-      status.textContent = matches.length ? 'Select a recording to get its comeback link.' : 'No matching songs.';
+      status.textContent = matches.length ? 'Select a recording to get its song link.' : 'No matching songs.';
       for (const track of matches) {
         const row = document.createElement('li');
         const select = document.createElement('button');
         select.type = 'button';
         select.className = 'btn btn-secondary';
-        select.textContent = track.title;
+        select.textContent = track.title + ' · ' + track.key.slice(5) + ' · ' + track.revision.slice(0,8);
         select.addEventListener('click', () => {
           if (!isOwner()) return;
-          const url = new URL('/station', window.location.origin);
+          const url = new URL('/song', window.location.origin);
           url.searchParams.set('track', track.key);
           url.searchParams.set('revision', track.revision);
+          try {
+            const ref = localStorage.getItem('ccr_ref');
+            if (ref) url.searchParams.set('ref',ref);
+          } catch (_) {}
           link.hidden = copy.hidden = false;
           link.value = url.href;
           link.select();
-          status.textContent = 'Comeback link for ' + track.title;
+          status.textContent = 'Song link for ' + track.title;
         });
         row.appendChild(select);
         results.appendChild(row);
@@ -136,6 +150,7 @@
         const response = await fetch('/tracks');
         if (!response.ok) throw Error();
         const data = await response.json();
+        if (!isOwner()) return;
         tracks = data.filter(track => typeof track?.title === 'string' && typeof track.key === 'string' &&
           typeof track.revision === 'string' && recording(
           new URLSearchParams({track: track.key, revision: track.revision})
@@ -148,7 +163,7 @@
         loading = false;
       }
     });
-    search.addEventListener('input', render);
+    search.addEventListener('input', () => { link.hidden = copy.hidden = true; render(); });
     window.addEventListener('cc-account-verified', refreshAccess);
     window.addEventListener('cc-account-cleared', refreshAccess);
     refreshAccess();

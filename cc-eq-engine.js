@@ -21,7 +21,8 @@ Give one listener their own equalizer for the station player.
 FUNCTION:
 Take the station audio element in this browser only, run its
 sound through a chain of filters, and hand back set and reset.
-Flat at zero means the sound arrives exactly as the DJ sent it.
+Flat EQ leaves the frequency balance unchanged. The stereo station
+can use extra gain at the top of the listener's volume slider.
 Nothing in this file touches the broadcast, the server, or any
 other listener. It never sends audio anywhere. It never stores
 anything. It has no timers and makes no network calls.
@@ -34,7 +35,18 @@ DIALS, NOT LAW (change these numbers and the job stays the same):
 'use strict';
 
 window.CCEQEngine = (function () {
-  var BAND_FREQS = [60, 250, 1000, 4000, 10000];
+  var BAND_FREQS = [
+    31.5, 40, 50, 63, 80, 100, 125,
+    160, 200, 250, 315, 400,
+    500, 630, 800, 1000, 1250, 1600,
+    2000, 2500, 3150, 4000, 5000,
+    6300, 8000, 10000, 12500
+  ];
+  var REGION_STARTS = [0, 6, 12, 17, 22, 27];
+  var REGION_CENTERS = [63, 250, 1000, 4000, 10000];
+  var WIDTH_Q = { narrow: 7, standard: 4.32, wide: 2.15 };
+  var bandGains = BAND_FREQS.map(function () { return 0; });
+  var bandWidths = BAND_FREQS.map(function () { return 'standard'; });
   var GAIN_DB = 12;
 
   var ctx = null;
@@ -42,6 +54,9 @@ window.CCEQEngine = (function () {
   var filters = [];
   var element = null;
   var masterGain = null;
+  var stereoGain = null;
+  var peakCompressor = null;
+  var stereoCeiling = null;
   var lastVolume = 0.8;
 
   function buildChain() {
@@ -52,8 +67,8 @@ window.CCEQEngine = (function () {
       node = ctx.createBiquadFilter();
       node.type = 'peaking';
       node.frequency.value = BAND_FREQS[i];
-      node.Q.value = 1;
-      node.gain.value = 0;
+      node.Q.value = WIDTH_Q[bandWidths[i]];
+      node.gain.value = bandGains[i];
       filters.push(node);
     }
     for (i = 0; i < filters.length - 1; i++) {
@@ -61,7 +76,24 @@ window.CCEQEngine = (function () {
     }
     masterGain = ctx.createGain();
     masterGain.gain.value = lastVolume;
-    filters[filters.length - 1].connect(masterGain);
+    var output = filters[filters.length - 1];
+    if (element.dataset && element.dataset.ccStereoBoost === '1') {
+      stereoGain = ctx.createGain();
+      stereoGain.gain.value = stereoBoost(lastVolume);
+      peakCompressor = ctx.createDynamicsCompressor();
+      peakCompressor.threshold.value = -3;
+      peakCompressor.knee.value = 3;
+      peakCompressor.ratio.value = 20;
+      peakCompressor.attack.value = 0.003;
+      peakCompressor.release.value = 0.12;
+      output.connect(stereoGain);
+      stereoGain.connect(peakCompressor);
+      stereoCeiling = ctx.createWaveShaper();
+      stereoCeiling.curve = ceilingCurve();
+      peakCompressor.connect(stereoCeiling);
+      output = stereoCeiling;
+    }
+    output.connect(masterGain);
     masterGain.connect(ctx.destination);
   }
 
@@ -96,18 +128,56 @@ window.CCEQEngine = (function () {
   }
 
   function setBand(index, db) {
-    if (!filters[index]) return false;
+    if (BAND_FREQS[index] === undefined || !Number.isFinite(db)) return false;
     if (db > GAIN_DB) db = GAIN_DB;
     if (db < -GAIN_DB) db = -GAIN_DB;
-    filters[index].gain.value = db;
+    bandGains[index] = db;
+    if (filters[index]) filters[index].gain.value = db;
     return true;
   }
+  function setWidth(index, width) {
+    if (BAND_FREQS[index] === undefined || !Object.hasOwn(WIDTH_Q, width)) return false;
+    bandWidths[index] = width;
+    if (filters[index]) filters[index].Q.value = WIDTH_Q[width];
+    return true;
+  }
+
+  function region(index) {
+    if (REGION_CENTERS[index] === undefined) return null;
+    var start = REGION_STARTS[index];
+    return {
+      start: start,
+      center: BAND_FREQS.indexOf(REGION_CENTERS[index]),
+      frequencies: BAND_FREQS.slice(start, REGION_STARTS[index + 1])
+    };
+  }
+
+  function ceilingCurve() {
+    var curve = new Float32Array(2049);
+    var knee = 0.84;
+    var headroom = 0.96 - knee;
+    for (var i = 0; i < curve.length; i++) {
+      var sample = i / 1024 - 1;
+      var level = Math.abs(sample);
+      curve[i] = level <= knee ? sample
+        : Math.sign(sample) * (knee + headroom * Math.tanh((level - knee) / headroom));
+    }
+    return curve;
+  }
+
+  function stereoBoost(volume) {
+    // Ramp from unity at 80% to +8 dB at full volume.
+    var db = 40 * Math.max(0, volume - 0.8);
+    return Math.pow(10, db / 20);
+  }
+
   function setVolume(v) {
     v = Number(v);
     if (isNaN(v)) return false;
     if (v < 0) v = 0;
     if (v > 1) v = 1;
     lastVolume = v;
+    if (stereoGain) stereoGain.gain.setTargetAtTime(stereoBoost(v), ctx.currentTime, 0.01);
     if (masterGain) {
       if (masterGain.gain.setTargetAtTime && ctx) {
         masterGain.gain.setTargetAtTime(v, ctx.currentTime, 0.01);
@@ -120,8 +190,9 @@ window.CCEQEngine = (function () {
 
   function reset() {
     var i;
-    for (i = 0; i < filters.length; i++) {
-      filters[i].gain.value = 0;
+    for (i = 0; i < BAND_FREQS.length; i++) {
+      setBand(i, 0);
+      setWidth(i, 'standard');
     }
   }
 
@@ -134,6 +205,12 @@ window.CCEQEngine = (function () {
     }
     filters = [];
     element = null;
+    if (stereoGain) stereoGain.disconnect();
+    if (peakCompressor) peakCompressor.disconnect();
+    if (stereoCeiling) stereoCeiling.disconnect();
+    stereoGain = null;
+    peakCompressor = null;
+    stereoCeiling = null;
     if (masterGain) {
       try { masterGain.disconnect(); } catch (e) {}
       masterGain = null;
@@ -180,6 +257,9 @@ window.CCEQEngine = (function () {
     playOverlay: playOverlay,
     attach: attach,
     setBand: setBand,
+    setWidth: setWidth,
+    getWidth: function (index) { return bandWidths[index]; },
+    region: region,
     setVolume: setVolume,
     reset: reset,
     detach: detach,

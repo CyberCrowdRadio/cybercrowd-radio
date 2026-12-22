@@ -16,10 +16,10 @@ BUILD LAW:
 1 FUNCTION
 
 JOB:
-Give the listener five fat faders for the equalizer engine.
+Give the listener 27 faders for the equalizer engine.
 
 FUNCTION:
-Build five vertical faders, one per engine band, into a given
+Build 27 vertical faders, one per engine band, into a given
 container. Moving a fader moves that band in the listener's own
 sound only, through the engine. Flat at zero is DJ SETTINGS.
 This file has no seat, no rail, no reset button, no trial, and
@@ -42,7 +42,6 @@ DIALS, NOT LAW:
 'use strict';
 
 window.CCEQFaders = (function () {
-  var NAMES = ['Bass', '250', 'Voice', '4000', 'Top'];
   var FADER_MIN = -12;
   var FADER_MAX = 12;
   var FADER_STEP = 1;
@@ -78,6 +77,7 @@ window.CCEQFaders = (function () {
     if (v < FADER_MIN) v = FADER_MIN;
     slider.value = v;
     slider._valueLabel.textContent = formatDb(v);
+    slider.setAttribute('aria-valuetext', formatDb(v) + ' dB');
     if (window.CCEQEngine) window.CCEQEngine.setBand(index, v);
     return true;
   }
@@ -113,7 +113,7 @@ window.CCEQFaders = (function () {
       wrap.className = 'cc-eq-fader';
       nameEl = document.createElement('div');
       nameEl.className = 'cc-eq-fader-name';
-      nameEl.textContent = NAMES[i] || ('' + bands[i]);
+      nameEl.textContent = bands[i] >= 1000 ? bands[i] / 1000 + 'k' : String(bands[i]);
       slider = document.createElement('input');
       slider.type = 'range';
       slider.setAttribute('orient', 'vertical');
@@ -121,7 +121,8 @@ window.CCEQFaders = (function () {
       slider.max = FADER_MAX;
       slider.step = FADER_STEP;
       slider.value = 0;
-      slider.setAttribute('aria-label', NAMES[i] || ('' + bands[i]));
+      slider.setAttribute('aria-label', bands[i] + ' Hz gain');
+      slider.setAttribute('aria-valuetext', '0 dB');
       valueEl = document.createElement('div');
       valueEl.className = 'cc-eq-fader-value';
       valueEl.textContent = '0';
@@ -130,8 +131,7 @@ window.CCEQFaders = (function () {
       slider.addEventListener('input', function (ev) {
         var s = ev.target;
         var v = parseInt(s.value, 10);
-        s._valueLabel.textContent = formatDb(v);
-        window.CCEQEngine.setBand(s._bandIndex, v);
+        setValue(s._bandIndex, v);
       });
       wrap.appendChild(nameEl);
       wrap.appendChild(slider);

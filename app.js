@@ -6,6 +6,7 @@
 (() => {
   "use strict";
   const cfg = window.STATION_CONFIG || {};
+  const stationStreamUrl = (cfg.streamUrl || "").trim();
   const $ = (id) => document.getElementById(id);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -260,8 +261,8 @@
   const onairPill = $("onairPill"), onairText = $("onairText");
   const receiver = playBtn.closest(".receiver");
   const vol = $("volSlider");
-  let audio = null, playing = false, sharedSong = null;
-  let entryPlaybackPending = false, startInFlight = null;
+  let audio = null, playing = false;
+  let receiverControl = null;
 
   function setLive(on) {
     playing = on;
@@ -278,54 +279,180 @@
       : (typeof standbyText === "function" ? standbyText() : "Standby — the needle drops when we go live");
   }
 
+  // Keep one audio element and EQ graph across retries. Visibility is never
+  // permission to start playback. Only a listener action sets wanted.
+  function liveReceiver(player, url) {
+    const context = player._ccEqSource?.context;
+    const session = navigator.mediaSession;
+    const events = new AbortController();
+    const listen = (target, event, fn) =>
+      target?.addEventListener(event, fn, { signal: events.signal });
+    let wanted = false, generation = 0, retry = null, watch = null;
+    let delay = 1000, position = 0, changed = 0, pendingResume = false;
+
+    function display(on) {
+      setLive(on);
+      if (session) session.playbackState = on ? "playing" : "paused";
+    }
+
+    function pause() {
+      wanted = false;
+      generation++;
+      clearTimeout(retry);
+      retry = null;
+      clearInterval(watch);
+      watch = null;
+      delay = 1000;
+      player.pause();
+      display(false);
+    }
+
+    function wakeEQ() {
+      if (!wanted || !context || pendingResume ||
+          !["suspended", "interrupted"].includes(context.state)) return;
+      pendingResume = true;
+      context.resume().catch(() => {}).finally(() => { pendingResume = false; });
+    }
+
+    function reconnect() {
+      if (!wanted || retry !== null) return;
+      generation++;
+      display(false);
+      // The station label script also handles errors. Update after its event handlers.
+      queueMicrotask(() => {
+        if (!wanted || retry === null) return;
+        streamState.textContent = "RECONNECTING";
+        playBtn.setAttribute("aria-label", "Cancel reconnection");
+      });
+      retry = setTimeout(() => {
+        if (!wanted || navigator.onLine === false) return;
+        if (!player.error && !player.ended && !player.paused && player.currentTime !== position) {
+          retry = null;
+          display(true);
+          check();
+          return;
+        }
+        tune(true);
+      }, delay);
+      delay = Math.min(delay * 2, 30000);
+    }
+
+    function check() {
+      if (!wanted || retry !== null || navigator.onLine === false) return;
+      if (player.error || player.ended) return reconnect();
+      if (player.paused) return pause();
+      wakeEQ();
+      if (player.currentTime !== position) {
+        position = player.currentTime;
+        changed = performance.now();
+        delay = 1000;
+      } else if (performance.now() - changed >= 20000) {
+        reconnect();
+      }
+    }
+
+    async function tune(reload) {
+      const attempt = ++generation;
+      clearTimeout(retry);
+      retry = null;
+      wanted = true;
+      wakeEQ();
+      changed = performance.now();
+      position = player.currentTime;
+      if (watch === null) watch = setInterval(check, 5000);
+      try {
+        if (reload) {
+          // Rejoin the current broadcast, never replay a buffered song.
+          if (player.__ccSurroundReceiver) window.CCSurroundReceiver.attach(player, url, cfg);
+          else player.load();
+        }
+        await player.play();
+      } catch (err) {
+        if (attempt !== generation || !wanted) return;
+        if (err.name === "NotAllowedError" || err.name === "AbortError") {
+          pause();
+          if (err.name === "NotAllowedError") say("Tap Play to resume the station.");
+        } else reconnect();
+      }
+    }
+
+    function start() {
+      if (wanted && !player.paused && retry === null) return wakeEQ();
+      return tune(!!player.error || player.ended || retry !== null);
+    }
+
+    listen(player, "playing", () => {
+      if (!wanted || player.paused) return;
+      clearTimeout(retry);
+      retry = null;
+      changed = performance.now();
+      display(true);
+      wakeEQ();
+    });
+    listen(player, "pause", () => {
+      // End of stream queues a pause event before ended.
+      if (wanted && player.paused && !player.ended && !player.error) pause();
+    });
+    listen(player, "ended", reconnect);
+    listen(player, "error", reconnect);
+    listen(context, "statechange", wakeEQ);
+    listen(document, "visibilitychange", check);
+    listen(document, "resume", check);
+    listen(window, "pageshow", check);
+    listen(window, "online", () => {
+      if (!wanted) return;
+      if (retry !== null || player.error || player.ended) tune(true);
+      else check();
+    });
+
+    const controls = { play: start, pause, stop: pause };
+    function bind(activate) {
+      if (!session) return;
+      for (const [action, handler] of Object.entries(controls)) {
+        try { session.setActionHandler(action, activate ? handler : null); } catch (_) {}
+      }
+    }
+    bind(true);
+    return {
+      start, pause,
+      active: () => wanted,
+      dispose() {
+        events.abort();
+        bind(false);
+        pause();
+        player.__ccSurroundReceiver?.dispose();
+        if (window.CCPlayerAudio === player) window.CCPlayerAudio = null;
+      }
+    };
+  }
+
   async function toggleRadio(startOnly = false) {
     startOnly = startOnly === true;
-    // ONE BUTTON: live studio stream if on air, otherwise Sonny Daze from the bucket.
-    const streamUrl = (cfg.streamUrl || "").trim();
-    if (!streamUrl) {
-      // No live studio stream — Sonny Daze plays the bucket.
-      if (!window.CCRadioDJ) {
-        say("Player not loaded yet — try again in a moment.");
-        return;
-      }
-      if (startOnly && !window.CCRadioDJ.isStopped()) return;
-      if (window.CCRadioDJ.isStopped()) {
-        window.CCRadioDJ.start(nowPlaying);
-        setLive(true);
-        say("Cybercrowd Radio is on the air!");
-      } else {
-        window.CCRadioDJ.stop();
-        setLive(false);
-        say("Radio paused.");
-      }
-      playBtn.setAttribute("aria-label", window.CCRadioDJ.isStopped() ? "Play the radio" : "Pause the radio");
+    if (!stationStreamUrl) {
+      say("The live stream is unavailable.");
       return;
     }
-    const url = streamUrl;
     try {
       if (!audio) {
         audio = new Audio();
         audio.crossOrigin = "anonymous";
-        if (window.CCSurroundReceiver) window.CCSurroundReceiver.attach(audio, url, cfg);
-        else audio.src = url;
+        if (window.CCSurroundReceiver) window.CCSurroundReceiver.attach(audio, stationStreamUrl, cfg);
+        else audio.src = stationStreamUrl;
         audio.setAttribute("data-cc-player", "1");
         window.CCPlayerAudio = audio;
-        if (window.CCEQRail) window.CCEQRail.attachTo(audio);
+        if (!cfg.surroundUrl) audio.dataset.ccStereoBoost = "1";
+        // The EQ graph owns listener volume when attached.
+        const attached = window.CCEQRail && window.CCEQRail.attachTo(audio);
         audio.preload = "none";
-        audio.volume = vol.value / 100;
-        vol.addEventListener("input", () => (audio.volume = vol.value / 100));
-        audio.addEventListener("error", () => {
-          setLive(false);
-          say("Couldn't reach the stream — it may be offline. Try again in a bit.");
-        });
+        if (!attached) {
+          const player = audio;
+          player.volume = vol.value / 100;
+          vol.addEventListener("input", () => (player.volume = vol.value / 100));
+        }
+        receiverControl = liveReceiver(audio, stationStreamUrl);
       }
-      if (startOnly && !audio.paused) return;
-      if (playing && !startOnly) { audio.pause(); setLive(false); }
-      else {
-        await audio.play();
-        entryPlaybackPending = false;
-        setLive(true);
-      }
+      if (receiverControl.active() && !startOnly) receiverControl.pause();
+      else return receiverControl.start();
     } catch (_) {
       setLive(false);
       say("Couldn't reach the stream — it may be offline. Try again in a bit.");
@@ -333,28 +460,12 @@
   }
 
   function startRadio() {
-    if (sharedSong) return sharedSong.play();
-    if (startInFlight) return startInFlight;
-    entryPlaybackPending = true;
-    startInFlight = toggleRadio(true).finally(() => { startInFlight = null; });
-    return startInFlight;
+    return toggleRadio(true);
   }
-  playBtn.addEventListener("click", () => {
-    if (sharedSong) { sharedSong.toggle(); return; }
-    entryPlaybackPending = false;
-    toggleRadio();
-  });
+  playBtn.addEventListener("click", () => toggleRadio());
   // ENTER is a start command, never a pause command. Keep the same audio across sign-in.
   window.CCToggleRadio = startRadio;
   window.CCStartRadio = startRadio;
-  window.addEventListener("cc-account-verified", () => {
-    if (entryPlaybackPending && !playing) startRadio();
-  });
-  // If the entry attempt was blocked, retry within the next real sign-in gesture,
-  // before asynchronous verification consumes browser user activation.
-  document.addEventListener("click", (event) => {
-    if (entryPlaybackPending && !playing && event.target.closest("#plaqueSigninBtn")) startRadio();
-  }, true);
 
   /* ============================================================
      3 BROADCAST MODES — switch on the fly
@@ -373,7 +484,9 @@
     if (window.CCRadioDJ && !window.CCRadioDJ.isStopped()) window.CCRadioDJ.stop();
     if (straightAudio) { try { straightAudio.pause(); } catch (e) {} straightAudio = null; }
     if (liveAudio) { try { liveAudio.pause(); } catch (e) {} liveAudio = null; }
-    if (audio) { try { audio.pause(); } catch (e) {} audio = null; }
+    receiverControl?.dispose();
+    receiverControl = null;
+    audio = null;
   }
   function setModeButtons(mode) {
     bcastMode = mode;
@@ -415,8 +528,6 @@
     }
   }
   function switchMode(mode) {
-    if (!isFounder()) return;
-    if (sharedSong) { sharedSong.leave(); return; }
     const wasPlaying = playing;
     stopAllModes();
     setLive(false);
@@ -440,7 +551,8 @@
         audio.setAttribute("data-cc-player", "1");
         window.CCPlayerAudio = audio;
         if (window.CCEQRail) window.CCEQRail.attachTo(audio);
-        audio.play().then(() => setLive(true)).catch(() => setLive(false));
+        receiverControl = liveReceiver(audio, url);
+        receiverControl.start();
       } else {
         // No studio stream yet — station ID on repeat.
         setLive(true);
@@ -897,7 +1009,7 @@
     "You're on the list — the Sunday caretaker letter lands weekly."
   );
 
-  $("advertiseBtn").addEventListener("click", () =>
+  $("advertiseBtn")?.addEventListener("click", () =>
     say("Tell the booth which block you want — Pops start at $5.99.")
   );
 
@@ -924,16 +1036,5 @@
         try { await navigator.clipboard.writeText(url); say("Link copied — share it!"); } catch (_) {}
       }
     });
-  }
-  if (window.CCSharedSong) {
-    sharedSong = window.CCSharedSong.mountPlayer({
-      playButton: playBtn, title: nowPlaying, volume: vol,
-      showPlaying(on) {
-        receiver.classList.toggle("playing", on);
-        iconPlay.style.display = on ? "none" : "";
-        iconPause.style.display = on ? "" : "none";
-      }
-    });
-    window.CCSharedSong.mountCabinet(isFounder);
   }
 })();
