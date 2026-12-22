@@ -204,11 +204,20 @@
     closeButton.focus();
   }
   function wireShareDialog() {
-    var shareBtn = document.getElementById("shareBtn");
+    var choice = document.getElementById("shareChoice");
+    var menu = document.getElementById("shareMenu");
+    var shareBtn = document.getElementById("shareStationBtn") || document.getElementById("shareBtn");
     if (!shareBtn) { return; }
     if (shareBtn.getAttribute("data-cc-share-dialog") === "wired") { return; }
     shareBtn.setAttribute("data-cc-share-dialog", "wired");
+    if (choice && menu) {
+      window.CCSharedSong.mountCabinet(function () {
+        return window.CCAccount?.verified === true && window.CCAccount.email === "cybercrowdradio@gmail.com";
+      });
+      choice.addEventListener("click", function () { menu.showModal(); });
+    }
     shareBtn.addEventListener("click", function (event) {
+      if (menu) menu.close();
       event.preventDefault();
       openDialog();
     });

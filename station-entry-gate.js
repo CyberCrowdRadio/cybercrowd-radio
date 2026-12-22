@@ -2,7 +2,7 @@
 const AUTHORITY = "https://radio-authority.cybercrowdradio.workers.dev/api/session";
 const COOKIE = "__Host-ccr-station";
 const COOKIE_ATTRIBUTES = "Path=/; Secure; HttpOnly; SameSite=Lax";
-export const PUBLIC_PAGE = /^\/(?:index|station|enter|signin|signup|verify|create-account|recovery)(?:\.html)?\/?$/;
+export const PUBLIC_PAGE = /^\/(?:index|station|song|enter|signin|signup|verify|create-account|recovery)(?:\.html)?\/?$/;
 
 async function checkStationSession(authority, session) {
   if (typeof session !== "string" || !/^[A-Za-z0-9_-]{1,2048}$/.test(session)) return null;

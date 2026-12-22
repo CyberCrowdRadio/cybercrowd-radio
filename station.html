@@ -129,7 +129,32 @@
             <div id="endingHint" style="font-size:15px;line-height:1.4"></div>
           </section>
           <p><button class="mode-btn" id="thunderBtn" style="display:none" aria-pressed="false" title="Mark this song as thunderous — AI stays quiet on the intro next time">THUNDER</button> <button class="mode-btn" id="fadeBtn" style="display:none" aria-pressed="false" title="Mark this song so the DJ talks over its abrupt ending and introduces the next song">FADE</button> <button class="mode-btn" id="skipBtn" style="display:none" aria-pressed="false" title="Fade this song out and go to the next chosen song">SKIP</button></p>
-          <p><button class="btn btn-secondary" id="shareBtn">Share the station</button></p>
+          <p><button type="button" class="btn btn-secondary" id="shareChoice" aria-haspopup="dialog">Share</button></p>
+          <dialog id="shareMenu" aria-label="Share CyberCrowd">
+            <form method="dialog"><button class="btn btn-secondary" aria-label="Close Share">Close</button></form>
+            <h2>Share</h2>
+            <button class="btn btn-secondary" type="button" id="shareStationBtn">Share Station</button>
+            <details id="sharedSongCabinet" hidden>
+              <summary>Share Song</summary>
+              <label for="sharedSongSearch">Find a recording</label>
+              <input id="sharedSongSearch" type="search" autocomplete="off" placeholder="Song title">
+              <p id="sharedSongStatus" role="status"></p>
+              <input id="sharedSongLink" type="url" aria-label="Song link" readonly hidden>
+              <button type="button" id="sharedSongCopy" class="btn btn-secondary" hidden>Copy song link</button>
+              <ul id="sharedSongResults"></ul>
+            </details>
+          </dialog>
+          <style>
+            #shareMenu{background:#111719;color:#fff;border:1px solid #597874;border-radius:18px;width:min(92vw,420px);max-height:82dvh;overflow:auto;text-align:left;padding:20px;margin:auto}
+            #shareMenu::backdrop{background:#000b}
+            #shareMenu form{float:right}
+            #shareMenu h2{margin:0 0 20px}
+            #shareMenu summary{cursor:pointer;padding:15px 0;color:#84f1d4;font-weight:bold}
+            #shareMenu input{box-sizing:border-box;width:100%;padding:12px;font-size:16px;margin:6px 0}
+            #shareMenu ul{list-style:none;padding:0;max-height:32dvh;overflow:auto}
+            #shareMenu li button{width:100%;white-space:normal;overflow-wrap:anywhere;min-height:46px;margin:3px 0}
+            #shareMenu [hidden]{display:none!important}
+          </style>
           <div class="rate-song" role="group" aria-label="Rate this song">
             <button class="rate-btn" id="rateLike" style="display:none" aria-label="Like this song">A · Like</button>
             <button class="rate-btn" id="rateHate" style="display:none" aria-label="Hate this song">B · Hate</button>
@@ -324,7 +349,7 @@
   <script src="cc-spamblock.js"></script>
   <script src="cc-dj-controls.js?v=ending-1"></script>
   <script src="cc-skip.js"></script>
-  <script src="cc-presence.js"></script><script src="cc-welcome-window.js"></script><script src="cc-share-dialog.js"></script>
+  <script src="cc-presence.js"></script><script src="cc-welcome-window.js"></script><script src="cc-shared-song.js?v=2"></script><script src="cc-share-dialog.js?v=song-2"></script>
   <script src="cc-broadcast.js"></script>
   <script src="cc-station-ai.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
