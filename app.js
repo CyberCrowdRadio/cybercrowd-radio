@@ -363,8 +363,11 @@
       try {
         if (reload) {
           // Rejoin the current broadcast, never replay a buffered song.
-          if (player.__ccSurroundReceiver) window.CCSurroundReceiver.attach(player, url, cfg);
-          else player.load();
+          document.dispatchEvent(new Event("cc-station-source-change"));
+          if (player.__ccSurroundReceiver && !player.__ccSurroundReceiver.failed) {
+            window.CCSurroundReceiver.attach(player, url, cfg);
+            coordinateFallback();
+          } else player.load();
         }
         await player.play();
       } catch (err) {
@@ -375,6 +378,17 @@
         } else reconnect();
       }
     }
+
+    // A surround fallback already loaded stereo. Retire the pending HLS
+    // promise and restart the stall clock without creating a second player.
+    function coordinateFallback() {
+      const receiver = player.__ccSurroundReceiver;
+      if (!receiver) return;
+      receiver.onFallback = () => {
+        if (wanted && !events.signal.aborted) tune(false);
+      };
+    }
+    coordinateFallback();
 
     function start() {
       if (wanted && !player.paused && retry === null) return wakeEQ();
@@ -394,7 +408,10 @@
       if (wanted && player.paused && !player.ended && !player.error) pause();
     });
     listen(player, "ended", reconnect);
-    listen(player, "error", reconnect);
+    listen(player, "error", () => {
+      // The native HLS handler may already have cleared the error via load().
+      if (player.error || !player.__ccSurroundReceiver?.failed) reconnect();
+    });
     listen(context, "statechange", wakeEQ);
     listen(document, "visibilitychange", check);
     listen(document, "resume", check);

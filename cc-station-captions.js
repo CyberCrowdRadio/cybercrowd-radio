@@ -303,6 +303,13 @@
 
   }
 
+  document.addEventListener("cc-station-source-change", () => {
+    release();
+    visibleCue = null;
+    syncEditorAccess();
+    if (panel.open) render("Waiting for radio audio.");
+  });
+
   panel.addEventListener("toggle", async () => {
     const current = ++generation;
     clearInterval(timer);

@@ -18,7 +18,7 @@ const p = Object.assign(new EventTarget(), {
 });
 function emit(target,name){ target.dispatchEvent(new Event(name)); }
 const controller = vm.runInNewContext(body+';liveReceiver(p,"/stream")',{
-  p, window, document, navigator, AbortController, queueMicrotask, performance:{now:()=>now},
+  p, window, document, navigator, AbortController, Event, queueMicrotask, performance:{now:()=>now},
   setLive:v=>live=v, setInterval:f=>watch=f, clearInterval:()=>watch=null,
   setTimeout:f=>timer=f, clearTimeout:()=>timer=null
 });
