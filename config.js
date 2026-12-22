@@ -28,8 +28,8 @@ window.STATION_CONFIG = {
      Leave empty ("") and the player shows an honest offline state.
      The audio streaming server is still undecided — do not fake it. */
   streamUrl: "https://stream.cybercrowdradio.com/stream",
-  // Enabled during controlled activation after the live surround playlist passes.
-  surroundUrl: "https://stream.cybercrowdradio.com/surround/surround.m3u8",
+  // Keep stereo live on air while the surround playlist is stuck on old segments.
+  surroundUrl: "",
   surroundForStreamUrl: "https://stream.cybercrowdradio.com/stream",
 
   /* ---------- Firebase (chat) ----------

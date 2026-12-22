@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101216">
+<meta name="robots" content="noindex">
+<title>Shared song · CyberCrowd Radio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#203534,#090b0e 66%);color:#fff;font:16px/1.4 system-ui;min-height:100svh;display:grid;place-items:center}
+main{width:min(100%,30rem);padding:18px 22px;text-align:center}
+header{color:#78e6ce;letter-spacing:.18em;font-weight:800;font-size:.8rem}
+h1{font-size:clamp(1.25rem,5vw,1.65rem);line-height:1.15;overflow-wrap:anywhere;margin:14px 0}
+#disc{width:min(62vw,32svh,275px);aspect-ratio:1;margin:18px auto;border-radius:50%;border:5px solid #090a0a;display:grid;place-items:center;
+background:conic-gradient(#0000,#ffffff30 12%,#0000 25% 50%,#ffffff30 62%,#0000 75%),repeating-radial-gradient(#111 0 2px,#252629 2px 3px,#111 4px);box-shadow:0 6px 14px #000a,0 0 0 1px #57726b;animation:spin 4s linear infinite paused}
+#disc:before{content:"CRWD";width:38%;aspect-ratio:1;display:grid;place-items:start center;padding-top:6%;border-radius:50%;font-weight:950;letter-spacing:.1em;color:#102523;font-size:clamp(10px,3vw,14px);background:radial-gradient(circle,#101214 5%,#f8d888 6% 10%,#60cfbc 11% 64%,#132923 65% 66%,#60cfbc 67%);box-sizing:border-box}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#disc{animation:none}}
+button,a,input{touch-action:manipulation;cursor:pointer}
+button{border:0;padding:12px 18px;background:#78e6ce;color:#071716;border-radius:30px;font:700 1rem system-ui;min-height:48px}
+#lyrics{background:#060709;border:1px solid #393c40;border-radius:16px;min-height:8rem;padding:16px 12px;margin:12px 0;display:grid;align-content:center;gap:8px;overflow-wrap:anywhere}
+#current{font-weight:750;color:#ffda76;font-size:1.24rem}
+#next{color:white}
+#controls{display:flex;align-items:center;justify-content:center;gap:16px}
+label,output{font-size:.88rem;color:#cedad7}
+input{accent-color:#78e6ce;vertical-align:middle;width:100%;height:32px;margin:0}
+#volume{width:23vw;max-width:112px}
+output{display:block;margin-bottom:10px;font-variant-numeric:tabular-nums}
+a{display:inline-block;color:#8ee8d6;padding:14px}
+</style>
+</head>
+<body>
+<main>
+<header>CYBERCROWD RADIO</header>
+<div id="disc" aria-hidden="true"></div>
+<h1 id="title">Opening recording…</h1>
+<section id="lyrics" aria-label="Karaoke"><div id="current">Loading lyrics…</div><div id="next"></div></section>
+<input id="seek" type="range" min="0" max="1" step=".1" value="0" aria-label="Song position" disabled>
+<output id="clock" aria-live="off">0:00 / –:––</output>
+<div id="controls">
+<button id="play">Play</button>
+<label>Volume <input type="range" id="volume" value="85"></label>
+</div>
+<a id="entrance" href="/">Enter CyberCrowd Radio</a>
+</main>
+<script src="/cc-authority.js"></script>
+<script src="/cc-shared-song.js?v=2"></script>
+<script src="/song.js?v=1"></script>
+</body>
+</html>

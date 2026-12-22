@@ -21,6 +21,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="cc-account-setup.css" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='8' width='84' height='84' rx='6' fill='%231a120b' stroke='%23c9a227' stroke-width='5'/><circle cx='50' cy='50' r='22' fill='none' stroke='%23c9a227' stroke-width='4'/><circle cx='50' cy='50' r='5' fill='%23a93226'/></svg>" />
 </head>
 <body class="landing">
@@ -35,77 +36,39 @@
       <p class="eyebrow">A museum with a transmitter</p>
       <h1 class="landing-name">Cybercrowd<br />Radio</h1>
       <p class="mission">Independent radio. Forgotten records, back on the air.</p>
-      <a class="enter-btn" href="station.html" id="enterBtn" aria-describedby="enterOffer">ENTER · LISTEN FREE</a>
-      <p class="enter-note" id="enterOffer">Live radio starts with one tap. No account or payment to listen.</p>
-      <p class="landing-sub">Verify your email to enter the station and use its interactive features.</p>
-      <div aria-label="Membership and account" style="display:flex;flex-wrap:wrap;justify-content:center;gap:0.5rem 1.25rem;margin:0.6rem auto 1rem">
-        <a href="/membership" style="display:inline-flex;align-items:center;min-height:44px;padding:0 0.5rem">Support the station · $3.99/month</a>
-        <a href="uidl.html" style="display:inline-flex;align-items:center;min-height:44px;padding:0 0.5rem">My account</a>
-      </div>
+      <a class="enter-btn" href="/station" id="enterBtn" aria-describedby="enterOffer">ENTER · LISTEN FREE</a>
+      <p class="enter-note" id="enterOffer">Live radio starts with one tap. Listening is free.</p>
+      <p class="landing-sub">Sign in with your verified email to open the station.</p>
       <p class="landing-lede">Large library with daily mail-ins. Forgotten vinyl, mailed in and spun on the air — every donor credited by name on the honor wall.</p>
 
 
-    </section>
-
-    <!-- ============ LISTEN NOW ============ -->
-    <section class="landing-section" aria-label="Listen now">
-      <p class="eyebrow">Straight from the vault</p>
-      <h2 class="landing-h2">Listen&nbsp;Now</h2>
-      <p class="landing-sub"><strong>"Still Lethal"</strong> — the Thursday opener. Made with Suno AI.</p>
-      <p><a href="https://suno.com/playlist/fdc65faf-0313-457d-8cd4-08ad342e986e" target="_blank" rel="noopener">Listen on Suno</a></p>
-    </section>
-
-    <!-- ============ KEEP THE SIGNAL ALIVE ============ -->
-    <section class="landing-section landing-money" aria-label="Support the station">
-      <p class="eyebrow">Money keeps the needle down</p>
-      <h2 class="landing-h2">Keep&nbsp;the&nbsp;Signal&nbsp;Alive</h2>
-      <p class="landing-sub">Help keep independent radio on the air and forgotten records in rotation.</p>
-      <p><a href="/membership">CyberCrowd membership · $3.99/month</a></p>
-      <p class="money-cta" id="patreonWrap">
-        <a class="btn-patreon" id="patreonBtn" href="#" hidden>Support on Patreon</a>
-        <span class="money-soon" id="patreonSoon" hidden>Patreon page coming soon — the tip jar is being built.</span>
-      </p>
     </section>
 
   </main>
 
   <footer class="landing-foot">
     <p class="footer-brand">CYBERCROWD&nbsp;RADIO</p>
-    <p class="footer-copy">© <span id="year">2026</span> Cybercrowd Radio. All rights reserved.</p>
+    <p class="footer-copy">© <span id="landingYear">2026</span> Cybercrowd Radio. All rights reserved.</p>
   </footer>
 
   <script>
     (function () {
-      var cfg = window.STATION_CONFIG || {};
-      document.getElementById("year").textContent = new Date().getFullYear();
+      document.getElementById("landingYear").textContent = new Date().getFullYear();
 
       var enterBtn = document.getElementById("enterBtn");
       enterBtn.addEventListener("click", function (event) {
-        if (!window.CCToggleRadio || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        if (!window.CCStartRadio || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
 
-        try { sessionStorage.setItem("ccr-entry-start", String(Date.now())); } catch (_) {}
-        window.CCToggleRadio();
+        window.CCStartRadio();
 
-        window.history.pushState(null, "", "/station");
+        window.history.pushState(null, "", "/station" + window.location.search);
         window.addEventListener("popstate", function () { window.location.reload(); }, { once: true });
         document.body.removeAttribute("data-station-entry");
         document.getElementById("stationEntry").hidden = true;
         window.scrollTo(0, 0);
         document.dispatchEvent(new Event("cc-station-entered"));
       });
-
-      /* Patreon — honest when the URL isn't set yet */
-      var url = (cfg.patreonUrl || "").trim();
-      var btn = document.getElementById("patreonBtn");
-      var soon = document.getElementById("patreonSoon");
-      if (url) {
-        btn.href = url;
-        btn.hidden = false;
-      } else {
-        soon.hidden = false;
-      }
-
 
     })();
   </script>

@@ -3,7 +3,10 @@
   'use strict';
   var Hls = window.Hls;
   function attach(audio, streamUrl, config) {
-    if (audio.__ccSurroundReceiver) audio.__ccSurroundReceiver.dispose();
+    if (audio.__ccSurroundReceiver) {
+      audio.__ccSurroundReceiver.dispose();
+      delete audio.__ccSurroundReceiver;
+    }
     var surround = config && config.surroundUrl;
     if (!surround || streamUrl !== config.surroundForStreamUrl) {
       audio.src = streamUrl;
@@ -49,7 +52,8 @@
       window.document.dispatchEvent(new window.Event('cc-station-source-change'));
       audio.src = streamUrl;
       audio.load();
-      if (resume) audio.play().catch(function () {});
+      if (state.onFallback) state.onFallback();
+      else if (resume) audio.play().catch(function () {});
     }
     state.dispose = function () {
       state.disposed = true;
