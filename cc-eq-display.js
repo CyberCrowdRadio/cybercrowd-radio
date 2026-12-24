@@ -257,14 +257,18 @@ window.CCEQDisplay = (function () {
       ".cc-eq-all-dialog-close{min-width:48px;min-height:48px;border:1px solid #c9a227;border-radius:6px;background:#080a0b;color:#f2eee3;font:inherit;cursor:pointer}" +
       ".cc-eq-all-dialog .cc-eq-seat-faders{display:flex !important;width:100%;min-width:0;max-width:100%;overflow-x:auto;justify-content:flex-start;overscroll-behavior-x:contain}" +
       ".cc-eq-all-dialog .cc-eq-faders{flex-shrink:0;margin:0;gap:2px}" +
-      ".cc-eq-all-dialog .cc-eq-fader input[type=range]{width:76px;min-width:76px;height:242px;margin:0 2px;background-size:76px 242px}" +
+      ".cc-eq-all-dialog .cc-eq-fader[hidden]{display:none!important}" +
+      ".cc-eq-all-dialog .cc-eq-fader{flex:none;text-align:center;touch-action:pan-x pan-y}" +
+      ".cc-eq-all-dialog select{font:16px sans-serif;background:#080a0b;color:#f2eee3;border:1px solid #988353;border-radius:5px;width:108px;min-height:44px}" +
+      ".cc-eq-all-dialog-head{position:sticky;top:-1px;background:#181a1c;z-index:2}" +
+      "@media(max-width:520px){.cc-eq-all-dialog{padding:8px}.cc-eq-all-dialog-nav{gap:4px;font-size:12px}.cc-eq-all-dialog-head{font-size:17px}}" +
       ".cc-eq-all-dialog-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;font:14px monospace}" +
       ".cc-eq-all-dialog-nav[hidden]{display:none}" +
       ".cc-eq-all-dialog-nav button{min-width:48px;min-height:44px;border:1px solid #c9a227;border-radius:6px;background:#080a0b;color:#f2eee3;font:24px monospace;cursor:pointer}" +
       ".cc-eq-all-dialog-nav button:disabled{opacity:.3;cursor:default}" +
       ".cc-eq-seat-reset{order:5;gap:12px;flex-wrap:wrap;align-items:center}" +
       ".cc-eq-open-button{background:#000;color:#ffd700;border:2px solid #c9a227;border-radius:8px;padding:16px 24px;min-height:56px;font-size:18px;font-weight:700;letter-spacing:1px;cursor:pointer}" +
-      "@media (max-width:700px), (hover:none) and (pointer:coarse){.cc-eq-open-button{display:none !important}.cc-eq-display-labels{flex-wrap:wrap;gap:3px;margin-inline:6px}.cc-eq-display-btn{box-sizing:border-box;min-width:44px;min-height:48px;font-size:14px;touch-action:manipulation}}" +
+      "@media (max-width:700px), (hover:none) and (pointer:coarse){.cc-eq-display-labels{flex-wrap:wrap;gap:3px;margin-inline:6px}.cc-eq-display-btn{box-sizing:border-box;min-width:44px;min-height:48px;font-size:14px;touch-action:manipulation}}" +
       ".cc-eq-open-button:focus-visible{outline:3px solid #ffd700;outline-offset:3px}" +
       ".cc-eq-seat-countdown{order:6}";
     document.head.appendChild(styleEl);
@@ -382,17 +386,44 @@ window.CCEQDisplay = (function () {
       openButton.setAttribute("aria-haspopup", "dialog");
       openButton.setAttribute("aria-expanded", "false");
       openButton.title = "Open all 27 equalizer bands";
-      var groupedControls = window.matchMedia("(max-width:700px), (hover:none) and (pointer:coarse)");
-      groupedControls.addEventListener("change", function () {
-        if (groupedControls.matches && dialog.open) dialog.close();
+      // Both views use the original mounted strips, including their gain listeners.
+      var strips = Array.from(seat.querySelectorAll(".cc-eq-fader"));
+      var widths = strips.map(function (strip, i) {
+        var select = document.createElement("select");
+        select.setAttribute("aria-label", window.CCEQEngine.bands()[i] + " Hz filter width");
+        ["Narrow", "Standard", "Wide"].forEach(function (name) {
+          select.add(new Option(name, name.toLowerCase()));
+        });
+        select.addEventListener("change", function () {
+          if (window.CCEQGate.getAccess() !== "locked") {
+            window.CCEQEngine.setWidth(i, select.value);
+          }
+          select.value = window.CCEQEngine.getWidth(i);
+        });
+        strip.appendChild(select);
+        return select;
       });
-      openButton.addEventListener("click", function () {
-        if (groupedControls.matches) return;
-        if (window.CCEQPopup && window.CCEQPopup.close) window.CCEQPopup.close();
+
+      function showMixer(group) {
+        if (window.CCEQGate.getAccess() === "locked") return;
+        var region = group === null ? null : window.CCEQEngine.region(group);
+        if (group !== null && !region) return;
+        title.textContent = region
+          ? panel.querySelector('[data-cc-band="' + group + '"]').textContent + " EQ"
+          : "27-BAND EQ";
+        strips.forEach(function (strip, i) {
+          strip.hidden = !!region && (i < region.start || i >= region.start + region.frequencies.length);
+          widths[i].value = window.CCEQEngine.getWidth(i);
+        });
+        dialog.dataset.group = region ? String(group) : "";
         if (!dialog.open) dialog.showModal();
+        dialog.scrollTop = 0;
+        seat.scrollLeft = 0;
         keepPopupVisible();
-        openButton.setAttribute("aria-expanded", "true");
-      });
+        openButton.setAttribute("aria-expanded", String(!region));
+      }
+      dialog.addEventListener("cc-eq-region", function (event) { showMixer(event.detail); });
+      openButton.addEventListener("click", function () { showMixer(null); });
       closeButton.addEventListener("click", function () { dialog.close(); });
       dialog.addEventListener("close", function () {
         drag = null;
