@@ -71,7 +71,71 @@
     } catch (error) { status(error.message || 'Setting was not confirmed'); return false; }
     finally { busy = false; render(); read(); }
   }
+  // Independent of the chat light and the public playback labels.
+  function monitorSource() {
+    var badge = document.getElementById('ownerSource');
+    if (!badge) return;
+    var labels = {
+      primary: ['PRIMARY ROTATION', '#87e6a7'],
+      backup: ['BACKUP ACTIVE', '#ffda66'],
+      manual: ['MANUAL BROADCAST', '#84caff'],
+      lost: ['SIGNAL LOST', '#ff8989'],
+      unknown: ['SOURCE UNVERIFIED', '#d3d4d5']
+    };
+    var generation = 0, expires, readingSource = false, verifiedSession = '';
+    function clear() {
+      generation++;
+      clearTimeout(expires);
+      verifiedSession = '';
+      badge.hidden = true;
+      badge.textContent = '';
+      readingSource = false;
+    }
+    function show(key) {
+      var state = Object.prototype.hasOwnProperty.call(labels, key) ? labels[key] : labels.unknown;
+      badge.style.color = state[1];
+      if (badge.textContent !== state[0]) badge.textContent = state[0];
+      badge.hidden = false;
+    }
+    async function refresh() {
+      if (!owner() || document.hidden) return clear();
+      var session;
+      try { session = localStorage.getItem('ccr-session'); } catch (_) { return clear(); }
+      if (!session) return clear();
+      if (verifiedSession && session !== verifiedSession) clear();
+      if (readingSource) return;
+      var version = generation, started = performance.now();
+      readingSource = true;
+      try {
+        var response = await fetch(endpoint, {
+          method:'POST', cache:'no-store', redirect:'error', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({mode:'sourceStatus', session:session}), signal:AbortSignal.timeout(4500)
+        });
+        var data = await response.json();
+        if (version !== generation) return;
+        if (!owner() || session !== localStorage.getItem('ccr-session') ||
+            response.status === 401 || response.status === 403) return clear();
+        if (!response.ok || data.success !== true) throw new Error();
+        verifiedSession = session;
+        clearTimeout(expires);
+        var left = Math.min(15000, Number(data.validForMs)) - (performance.now() - started);
+        if (!(left > 0)) return show('unknown');
+        show(data.source);
+        expires = setTimeout(function () { show('unknown'); }, left);
+      } catch (_) {
+        if (version === generation && verifiedSession === session) show('unknown');
+      } finally { if (version === generation) readingSource = false; }
+    }
+    window.addEventListener('cc-account-cleared', clear);
+    window.addEventListener('cc-account-verified', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pagehide', clear);
+    window.addEventListener('pageshow', refresh);
+    refresh();
+    setInterval(refresh, 5000);
+  }
   function init() {
+    monitorSource();
     ['thunder', 'fade', 'protectEnding'].forEach(function (mode) {
       var button = document.getElementById(mode + 'Btn');
       if (button) button.addEventListener('click', function () { mark(mode); });
