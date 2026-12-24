@@ -19,30 +19,16 @@ JOB:
 Guard who may move the equalizer.
 
 FUNCTION:
-Hold one access level for the equalizer seat: member, trial,
-or locked. Locked is the default and the fallback for anything
-unknown, failing closed. When locked, user attempts on any
-input or button inside the seat are stopped in the capture
-phase, before the control ever moves, and each stopped attempt
-is handed to a registered join handler. When member or trial,
-attempts pass untouched. The gate guards user attempts, not
-code calls. It has no seat, no faders, no reset button, and no
-trial clock. The trial step owns the clock and sets trial
-access; the account wiring sets member access. This file does
-not read membership itself and invents no member check; it
-trusts the caller to set access. It has no timers, no network
-calls, and no storage. Access lives in memory only: a reload
-returns to locked until the account or trial restores it.
-
-NO DIALS:
-The access words are member, trial, locked.
+Free listeners have untimed EQ access on load and remount.
+Explicit locks still route control attempts to the join handler.
+This local setting grants no account privileges.
 */
 
 'use strict';
 
 window.CCEQGate = (function () {
   var containerEl = null;
-  var access = 'locked';
+  var access = 'free';
   var joinFn = null;
 
   var VALUE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'];
@@ -121,11 +107,11 @@ window.CCEQGate = (function () {
       containerEl.classList.remove('cc-eq-gated');
     }
     containerEl = null;
-    access = 'locked';
+    access = 'free';
   }
 
   function setAccess(level) {
-    if (level === 'member' || level === 'trial') {
+    if (level === 'member' || level === 'free') {
       access = level;
     } else {
       access = 'locked';
