@@ -160,9 +160,11 @@ window.CCEQDisplay = (function () {
     songEl.textContent = text;
   }
 
+  var updateBandMeters = null;
   function draw(now) {
     var dt, i, j, idx, width, height, left, top, bottom, usable, nyquist, hz, bin, levelDb, target, gain, speed, x, barWidth, groupGap, barGap, barHeight, y, faderLineY, faderVal, signalPeak, sum, v;
     requestAnimationFrame(draw);
+    if (updateBandMeters) updateBandMeters(now);
     if (!canvas || !ctx2d) return;
     if (!lastTime) lastTime = now;
     dt = Math.min((now - lastTime) / 1000, 0.05);
@@ -388,6 +390,90 @@ window.CCEQDisplay = (function () {
       openButton.title = "Open all 27 equalizer bands";
       // Both views use the original mounted strips, including their gain listeners.
       var strips = Array.from(seat.querySelectorAll(".cc-eq-fader"));
+      // One silent post-EQ analysis branch per displayed frequency. No speaker connection.
+      var tap, tapSource, lastMeterFrame = 0;
+      var samples = new Float32Array(2048);
+      var meters = window.CCEQEngine.bands().map(function (hz, i) {
+        var face = document.createElement("canvas");
+        face.width = 208;
+        face.height = 76;
+        face.style.cssText = "width:104px;height:38px;background:#080a0b;border-radius:4px";
+        face.setAttribute("role", "img");
+        face.setAttribute("aria-label", hz + " Hz post-EQ peak meter");
+        face.title = "White marker holds the peak. OVER means this band reached 0 dBFS.";
+        strips[i].insertBefore(face, strips[i].querySelector("input"));
+        return { hz: hz, pen: face.getContext("2d"), peak: 0, until: 0, over: 0 };
+      });
+
+      function stopMeters() {
+        if (tap) tap.disconnect();
+        meters.forEach(function (m) {
+          if (m.filter) m.filter.disconnect();
+          m.filter = m.reader = null;
+          m.peak = m.until = m.over = 0;
+          m.pen.clearRect(0, 0, 208, 76);
+        });
+      }
+      function refreshMeters(now) {
+        if (!dialog.open || document.hidden || now - lastMeterFrame < 33) return;
+        lastMeterFrame = now;
+        var audio = findAudio();
+        var source = audio && audio._ccEqSource;
+        if (tapSource !== source) {
+          stopMeters();
+          tapSource = source;
+          tap = null;
+        }
+        if (!tap) tap = window.CCEQEngine.outputMeter();
+        if (!tap) return;
+        var context = tap.context;
+        meters.forEach(function (m, i) {
+          if (strips[i].hidden) return;
+          if (!m.reader) {
+            m.filter = context.createBiquadFilter();
+            m.filter.type = "bandpass";
+            m.filter.frequency.value = m.hz;
+            m.filter.Q.value = 4.32;
+            m.reader = context.createAnalyser();
+            m.reader.fftSize = samples.length;
+            tap.connect(m.filter);
+            m.filter.connect(m.reader);
+          }
+          var amplitude = 0;
+          if (context.state === "running" && audio && !audio.paused) {
+            m.reader.getFloatTimeDomainData(samples);
+            for (var j = 0; j < samples.length; j++) amplitude = Math.max(amplitude, Math.abs(samples[j]));
+          }
+          var level = db(amplitude);
+          var lit = Math.max(0, Math.min(24, Math.ceil((level + 60) / 2.5)));
+          if (lit >= m.peak || now >= m.until) {
+            m.peak = lit;
+            m.until = now + 850;
+          }
+          if (amplitude >= 1) m.over = now + 1400;
+          var pen = m.pen;
+          pen.clearRect(0, 0, 208, 76);
+          for (var k = 0; k < 24; k++) {
+            pen.fillStyle = k >= lit ? "#252b2b" : k >= 22 ? "#ff5049" : k >= 19 ? "#ffca43" : "#49e899";
+            pen.fillRect(8 + k * 8, 8, 6, 29);
+          }
+          if (m.peak) {
+            pen.fillStyle = "#fff";
+            pen.fillRect(m.peak * 8, 5, 4, 35);
+          }
+          pen.font = "bold 23px monospace";
+          pen.fillStyle = "#eee9d8";
+          pen.fillText(level < -60 ? "— dB" : Math.round(level) + " dB", 8, 65);
+          pen.fillStyle = now < m.over ? "#ff544b" : "#787878";
+          pen.fillText("OVER", 141, 65);
+        });
+      }
+      dialog.addEventListener("close", stopMeters);
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) stopMeters();
+      });
+      updateBandMeters = refreshMeters;
+
       var widths = strips.map(function (strip, i) {
         var select = document.createElement("select");
         select.setAttribute("aria-label", window.CCEQEngine.bands()[i] + " Hz filter width");
@@ -415,6 +501,7 @@ window.CCEQDisplay = (function () {
           strip.hidden = !!region && (i < region.start || i >= region.start + region.frequencies.length);
           widths[i].value = window.CCEQEngine.getWidth(i);
         });
+        stopMeters();
         dialog.dataset.group = region ? String(group) : "";
         if (!dialog.open) dialog.showModal();
         dialog.scrollTop = 0;
