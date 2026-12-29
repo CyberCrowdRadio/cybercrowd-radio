@@ -277,18 +277,25 @@
         // Measure only existing station elements, never the new panel. No flex, grid or width changes to the station.
         function position(){
           if(!admitted()){panel.hidden=true;launcher.hidden=true;return;}
-          const r=receiver.getBoundingClientRect(), h=topbar.getBoundingClientRect();
-          const rightEdge=Math.max(document.documentElement.clientWidth, h.left+window.scrollX+topbar.scrollWidth);
+          const r=receiver.getBoundingClientRect();
+          const rightEdge=document.documentElement.clientWidth;
           const left=r.right+window.scrollX+18, available=Math.floor(rightEdge-left-18);
           const adjacent=available>=250 && r.width>0;
-          const buttonAdjacent=available>=100 && r.width>0;
+          const buttonAdjacent=available>=56 && r.width>0;
           const diameter=Math.min(230,available);
-          launcher.hidden=workspaceOpen || !buttonAdjacent;
+          launcher.hidden=workspaceOpen || !r.width;
           launcher.setAttribute('aria-expanded',String(workspaceOpen));
           if(buttonAdjacent){
             launcher.style.left=(left+Math.floor((Math.min(470,available)-diameter)/2))+'px';
             launcher.style.top=(r.top+window.scrollY+Math.max(0,Math.floor((r.height-diameter)/2)))+'px';
             launcher.style.width=diameter+'px';
+          }else{
+            // Share the existing exterior tip row without changing its flow.
+            const tip=document.querySelector('#ccWelcomePlaceholder .tip-btn')?.getBoundingClientRect();
+            const size=Math.max(48,Math.min(96,Math.floor(rightEdge*.22)));
+            launcher.style.left=Math.max(0,Math.min(r.right+window.scrollX,rightEdge-10)-size)+'px';
+            launcher.style.top=((tip?.height ? tip.top+(tip.height-size)/2 : r.top-size-8)+window.scrollY)+'px';
+            launcher.style.width=size+'px';
           }
           panel.dataset.mode=adjacent?'adjacent':'compact';
           if(adjacent){
@@ -349,6 +356,7 @@
         window.addEventListener('resize',position);
         new MutationObserver(position).observe(document.body,{attributes:true,attributeFilter:['data-station-entry','data-station-locked']});
         const observer=new ResizeObserver(position);observer.observe(receiver);observer.observe(topbar);
+        observer.observe(receiver.parentElement);
         document.fonts?.ready.then(position);position();
       })();
     </script>
