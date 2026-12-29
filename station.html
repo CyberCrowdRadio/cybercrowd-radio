@@ -30,7 +30,7 @@
       <a href="shows.html">Shows</a>
       <a href="station.html">Listen</a>
       <a href="easel.html">Station Cameras</a>
-      <a href="#stationPalm" data-open-palm>My Palm</a>
+      <a href="#ipalm" data-open-palm>iPalm</a>
       <a href="#stationFilm" data-open-film>Film</a>
       <a href="uidl.html">My account</a>
       <a href="https://www.gofundme.com/f/help-build-independent-radio-cybercrowd" target="_blank" rel="noopener">GoFundMe</a>
@@ -57,7 +57,7 @@
       <a href="shows.html">Shows</a>
       <a href="station.html">Listen</a>
       <a href="easel.html">Station Cameras</a>
-      <a href="#stationPalm" data-open-palm>My Palm</a>
+      <a href="#ipalm" data-open-palm>iPalm</a>
       <a href="#stationFilm" data-open-film>Film</a>
       <a href="uidl.html">My account</a>
       <a href="https://www.gofundme.com/f/help-build-independent-radio-cybercrowd" target="_blank" rel="noopener">GoFundMe</a>
@@ -214,7 +214,9 @@
       #stationPalmLauncher img {display:block;width:100%;height:100%;object-fit:contain}
       #stationPalmLauncher:focus-visible {outline:3px solid #ffe29a;outline-offset:5px}
       #stationPalmLauncher:hover {filter:brightness(1.1)}
-      #stationPalm {position:absolute;z-index:20;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;overflow:hidden;padding:14px;border:2px solid #b99530;border-radius:13px;background:linear-gradient(145deg,#201d13,#090909 68%);color:#f7e5b3;box-shadow:inset 0 0 0 3px #3d3215,0 10px 26px #0009}
+      html:has(#stationPalm[open]) {overflow:hidden}
+      #stationPalm::backdrop {background:#090909}
+      #stationPalm {position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100vh;height:100dvh;max-height:none;overscroll-behavior:contain;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;overflow:auto;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));border:0;border-radius:0;background:linear-gradient(145deg,#201d13,#090909 68%);color:#f7e5b3;box-shadow:inset 0 0 0 3px #3d3215,0 10px 26px #0009}
       #stationPalm .ipalm-head {display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid #6d5626;padding-bottom:9px}
       #stationPalm .ipalm-mark {width:38px;height:42px;flex:none;color:#dfbc54}
       #stationPalm h2 {font:700 1.55rem/1 Georgia,serif;color:#ffe29a;letter-spacing:.09em}
@@ -229,18 +231,25 @@
       #stationPalm .ipalm-pane-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px}
       #stationPalm .ipalm-control {min-height:44px;padding:6px 10px;background:#18140c;border:1px solid #b99530;border-radius:6px;color:#ffe29a;cursor:pointer;font:700 .83rem system-ui}
       #stationPalmFrame {width:100%;flex:1;min-height:0;border:1px solid #80652e;border-radius:6px;background:#08161c}
-      #stationPalm[data-mode="compact"] {position:fixed;z-index:97;inset:auto 8px 12px auto;width:min(440px,calc(100% - 16px));height:min(650px,calc(100dvh - 80px));max-height:calc(100dvh - 80px);overflow:auto}
-      #stationPalm[data-mode="compact"] .ipalm-grid {min-height:230px}
-      #stationPalm[data-mode="compact"] .ipalm-pane {min-height:220px}
+      #stationPalm > * {width:100%;max-width:1140px;margin-inline:auto;box-sizing:border-box}
+      #stationPalm .ipalm-grid {min-height:280px}
+      #stationPalm .ipalm-pane {min-height:180px}
+      #stationPalmFrame {box-sizing:border-box}
+      #stationPalmDismiss {min-width:44px}
+      @media(max-height:460px){
+        #stationPalm {gap:6px;padding-block:6px}
+        #stationPalm .ipalm-grid {min-height:200px;gap:4px;grid-template-rows:repeat(4,minmax(46px,1fr))}
+        #stationPalm .ipalm-tile {display:flex;justify-content:center;padding:2px}
+      }
     </style>
     <button type="button" id="stationPalmLauncher" aria-label="Open iPalm" aria-controls="stationPalm" aria-expanded="false" hidden>
       <img src="/ipalm-emblem.webp" alt="IPALM CyberCrowd Radio" width="1536" height="1536">
     </button>
-    <aside id="stationPalm" aria-label="I Palm application dashboard" hidden>
+    <dialog id="stationPalm" aria-label="iPalm application dashboard" hidden>
       <header class="ipalm-head">
         <img class="ipalm-mark" src="/ipalm-emblem.webp" alt="" style="object-fit:contain;border-radius:50%">
         <div><h2>iPalm</h2></div>
-        <button class="ipalm-control" type="button" id="stationPalmDismiss" style="margin-left:auto" aria-label="Close I Palm">×</button>
+        <button class="ipalm-control" type="button" id="stationPalmDismiss" style="margin-left:auto" aria-label="Close iPalm">×</button>
       </header>
       <div class="ipalm-grid" id="stationPalmGrid">
         <button type="button" class="ipalm-tile" data-seat="1" data-destination="/palm.html?view=map"><svg aria-hidden="true"><use href="/palm-icons.svg#googlemaps"/></svg><span>World map</span></button>
@@ -256,14 +265,14 @@
         <button type="button" class="ipalm-tile" data-seat="11" data-destination="/adworm.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM6 8h12v8H6zM3 10h3M18 10h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>adWorm</span></button>
         <button type="button" class="ipalm-tile" data-seat="12" data-destination="/ipalm-cybercade.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 7h10c3 0 4 3 5 7 1 5-2 6-5 2H7c-3 4-6 3-5-2 1-4 2-7 5-7zM8 10v5m-2.5-2.5h5M16 11h.01M18 14h.01" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>CyberCade</span></button>
       </div>
-      <section class="ipalm-pane" id="stationPalmPane" aria-label="I Palm application" hidden>
+      <section class="ipalm-pane" id="stationPalmPane" aria-label="iPalm application" hidden>
         <div class="ipalm-pane-toolbar">
-          <button type="button" class="ipalm-control" id="stationPalmHome">‹ I Palm</button>
+          <button type="button" class="ipalm-control" id="stationPalmHome">‹ iPalm</button>
           <strong id="stationPalmTitle" role="status"></strong>
         </div>
-        <iframe id="stationPalmFrame" title="I Palm application" referrerpolicy="same-origin"></iframe>
+        <iframe id="stationPalmFrame" title="iPalm application" referrerpolicy="same-origin"></iframe>
       </section>
-    </aside>
+    </dialog>
     <script>
       (function(){
         const launcher=document.getElementById('stationPalmLauncher');
@@ -276,11 +285,13 @@
           !document.body.hasAttribute('data-station-entry') && !document.body.hasAttribute('data-station-locked');
         // Measure only existing station elements, never the new panel. No flex, grid or width changes to the station.
         function position(){
-          if(!admitted()){panel.hidden=true;launcher.hidden=true;return;}
+          if(!admitted()){
+            if(workspaceOpen){home(false);workspaceOpen=false;panel.close();}
+            panel.hidden=true;launcher.hidden=true;launcher.setAttribute('aria-expanded','false');return;
+          }
           const r=receiver.getBoundingClientRect();
           const rightEdge=document.documentElement.clientWidth;
           const left=r.right+window.scrollX+18, available=Math.floor(rightEdge-left-18);
-          const adjacent=available>=250 && r.width>0;
           const buttonAdjacent=available>=56 && r.width>0;
           const diameter=Math.min(230,available);
           launcher.hidden=workspaceOpen || !r.width;
@@ -297,16 +308,7 @@
             launcher.style.top=((tip?.height ? tip.top+(tip.height-size)/2 : r.top-size-8)+window.scrollY)+'px';
             launcher.style.width=size+'px';
           }
-          panel.dataset.mode=adjacent?'adjacent':'compact';
-          if(adjacent){
-            panel.style.left=left+'px';panel.style.top=(r.top+window.scrollY)+'px';
-            panel.style.width=Math.min(470,available)+'px';panel.style.height=Math.max(326,Math.round(r.height))+'px';
-            panel.hidden=!workspaceOpen;
-          }else{
-            panel.style.removeProperty('left');panel.style.removeProperty('top');
-            panel.style.removeProperty('width');panel.style.removeProperty('height');
-            panel.hidden=!workspaceOpen;
-          }
+          if(!workspaceOpen && window.location.hash==='#ipalm') launch(launcher);
         }
         function stopFrame(){
           // Reuse the existing viewer's close handler before unloading the application.
@@ -327,7 +329,7 @@
           if(!tiles.some(item=>item.dataset.destination===path))return;
           lastTile=tile;stopFrame();activePath=path;
           document.getElementById('stationPalmTitle').textContent=tile.textContent.trim();
-          frame.title=tile.textContent.trim()+' — I Palm';
+          frame.title=tile.textContent.trim()+' — iPalm';
           grid.hidden=true;pane.hidden=false;frame.src=path;
           document.getElementById('stationPalmHome').focus({preventScroll:true});
         }
@@ -335,22 +337,31 @@
         document.getElementById('stationPalmHome').addEventListener('click',()=>home(true));
         function launch(trigger){
           if(!admitted())return;
-          launchTrigger=trigger;workspaceOpen=true;position();
-          panel.scrollIntoView({block:'nearest',inline:'nearest'});
+          if(workspaceOpen)return;
+          launchTrigger=trigger;workspaceOpen=true;
+          if(window.location.hash!=='#ipalm') window.history.pushState(window.history.state,'','#ipalm');
+          panel.hidden=false;panel.showModal();panel.scrollTop=0;position();
           (activePath?document.getElementById('stationPalmHome'):tiles[0]).focus({preventScroll:true});
         }
         function dismiss(){
-          home(false);workspaceOpen=false;position();
+          if(!workspaceOpen)return;
+          if(window.location.hash==='#ipalm') window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search);
+          home(false);workspaceOpen=false;panel.close();panel.hidden=true;position();
           const target=launcher.hidden?launchTrigger:launcher;
           if(target?.getClientRects().length)target.focus({preventScroll:true});
         }
+        panel.addEventListener('cancel',event=>{event.preventDefault();dismiss();});
+        window.addEventListener('hashchange',()=>{
+          if(window.location.hash==='#ipalm') launch(launcher);
+          else if(workspaceOpen) dismiss();
+        });
         launcher.addEventListener('click',()=>launch(launcher));
         document.getElementById('stationPalmDismiss').addEventListener('click',dismiss);
         document.querySelectorAll('[data-open-palm]').forEach(link=>link.addEventListener('click',event=>{
           event.preventDefault();launch(link);
         }));
         window.addEventListener('cc-account-cleared',()=>{
-          home(false);workspaceOpen=false;launcher.setAttribute('aria-expanded','false');launcher.hidden=true;panel.hidden=true;
+          home(false);workspaceOpen=false;if(panel.open)panel.close();launcher.setAttribute('aria-expanded','false');launcher.hidden=true;panel.hidden=true;
         });
         window.addEventListener('cc-account-verified',position);
         window.addEventListener('resize',position);
