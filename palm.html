@@ -26,12 +26,26 @@ a {line-height:1.65} input {min-width:0} #events a {font-weight:bold}
 #social-content-viewer header {position:sticky;top:0;background:#0b1c24;z-index:1}
 #profiles a {display:flex;align-items:center;gap:.6rem;min-height:44px;overflow-wrap:anywhere}
 #profiles svg {flex:none;width:32px;height:32px}
+/* Only the selected application occupies the dashboard pane. Standalone Palm unchanged. */
+body[data-ipalm-view] .device {display:block}
+body[data-ipalm-view] .edge, body[data-ipalm-view] #workspace > nav, body[data-ipalm-view] .device > nav {display:none}
+body[data-ipalm-view] #workspace .screen > section, body[data-ipalm-view] #panel > section {display:none}
+body[data-ipalm-view="map"] #palm-map,
+body[data-ipalm-view="social"] #platforms,
+body[data-ipalm-view="feeds"] #feeds,
+body[data-ipalm-view="activity"] #palm-activity {display:block}
+body[data-ipalm-view="map"] #panel {display:none}
+body[data-ipalm-view] main {width:calc(100% - .6rem);padding:.3rem 0}
+body[data-ipalm-view] #workspace {padding:.35rem}
+body[data-ipalm-view] #workspace>.account-head {padding:.35rem;margin:.15rem 0 .4rem}
+body[data-ipalm-view] #identity-welcome {font-size:1.15rem}
+body[data-ipalm-view] #panel section {margin:0;padding:.5rem}
 </style>
 <link rel="stylesheet" href="pda.css?v=flat-map"><link rel="stylesheet" href="service-icons.css?v=category-menu"><script type="module" src="service-picker.js?v=direct-signin"></script></head><body><main>
 <div id="workspace" hidden>
 <header class="account-head"><div><p class="eyebrow">CyberCrowd</p><h1 id="identity-welcome">My Palm</h1></div></header>
-<div class="device"><div class="screen"><section class="earth"><h2>World map</h2><canvas id="earth" width="960" height="480" tabindex="0" aria-label="Flat world map. Tap a flag to explore, double-tap an area to zoom, or use the controls below."></canvas><div class="rotation"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="west" aria-label="Pan west">←</button><span>1×</span><button id="east" aria-label="Pan east">→</button></div><label for="area">Who’s here</label><select id="area"><option value="">Visible area</option></select><p id="area-status" role="status">Loading map areas…</p><ul id="area-channels"></ul></section><div id="panel" hidden>
-<section><header><h2>Activity</h2><button id="refresh" style="width:auto">Refresh</button></header>
+<div class="device"><div class="screen"><section class="earth" id="palm-map"><h2>World map</h2><canvas id="earth" width="960" height="480" tabindex="0" aria-label="Flat world map. Tap a flag to explore, double-tap an area to zoom, or use the controls below."></canvas><div class="rotation"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="west" aria-label="Pan west">←</button><span>1×</span><button id="east" aria-label="Pan east">→</button></div><label for="area">Who’s here</label><select id="area"><option value="">Visible area</option></select><p id="area-status" role="status">Loading map areas…</p><ul id="area-channels"></ul></section><div id="panel" hidden>
+<section id="palm-activity"><header><h2>Activity</h2><button id="refresh" style="width:auto">Refresh</button></header>
 <p id="empty"></p><ul id="events"></ul></section>
 <section id="platforms"><h2>My platforms</h2><cc-service-picker></cc-service-picker><ul id="profiles"></ul><a href="uidl.html#socials">Manage profiles</a></section>
 <section id="feeds"><h2>My feeds</h2><details><summary>Add a custom feed</summary><p>Attach an RSS or Atom feed for XR, news, posts or replies. It must allow reading from your browser.</p>
@@ -58,4 +72,4 @@ a {line-height:1.65} input {min-width:0} #events a {font-weight:bold}
         </form>
         <div><iframe title="Social content" sandbox allow="fullscreen" hidden></iframe></div>
       </dialog>
-</main><script src="cc-authority.js"></script><script src="cc-social-viewer.js?v=rotator-browser"></script><script src="palm.js?v=palm-viewer-2" type="module"></script><script src="config.js"></script><script type="module" src="pda-earth.js?v=flat-map"></script></body></html>
+</main><script src="cc-authority.js"></script><script src="cc-social-viewer.js?v=rotator-browser"></script><script src="palm.js?v=ipalm-seat-1" type="module"></script><script src="config.js"></script><script type="module" src="pda-earth.js?v=flat-map"></script></body></html>
