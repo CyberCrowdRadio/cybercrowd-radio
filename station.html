@@ -166,6 +166,86 @@
       </div>
     </section>
 
+    <!-- My Palm exterior placard: independent of the radio receiver and Karaoke. -->
+    <style>
+      #stationPalm {width:100%;max-width:1100px;margin:0 auto 24px;padding:0 16px;box-sizing:border-box;scroll-margin-top:90px}
+      #stationPalm > summary {list-style:none;cursor:pointer;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;max-width:620px;min-height:92px;margin:auto;padding:16px 22px;border:2px solid #c9a227;border-radius:14px;background:linear-gradient(145deg,#242018,#0e0c09);color:#ffdf83;box-shadow:inset 0 0 0 3px #493814,0 6px 24px #0008;text-align:left}
+      #stationPalm > summary::-webkit-details-marker {display:none}
+      #stationPalm > summary:focus-visible {outline:3px solid #fff4ba;outline-offset:4px}
+      #stationPalm .palm-placard-title {display:block;font:bold clamp(1.5rem,5vw,2rem)/1.15 Georgia,serif}
+      #stationPalm .palm-placard-caption {display:block;margin-top:5px;font:500 .95rem/1.35 system-ui;color:#f2dfae}
+      #stationPalm .palm-placard-action {font:700 1rem/1.3 system-ui;white-space:nowrap}
+      #stationPalm .palm-placard-close, #stationPalm[open] .palm-placard-open {display:none}
+      #stationPalm[open] .palm-placard-close {display:inline}
+      #stationPalm[open] > summary {border-color:#ffe19a}
+      #stationPalm .palm-pane {margin:12px 0 0;padding:12px;border:1px solid #9d7d36;border-radius:12px;background:#110f0c}
+      #stationPalm .palm-pane-toolbar {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+      #stationPalm .palm-pane-toolbar button {min-height:44px}
+      #stationPalmFrame {display:block;width:100%;height:75vh;height:75dvh;min-height:360px;border:1px solid #49646d;border-radius:8px;background:#08161c;box-sizing:border-box}
+      @media(max-width:480px) {
+        #stationPalm {padding:0 12px}
+        #stationPalm > summary {padding:14px;gap:8px}
+        #stationPalm .palm-pane {padding:6px}
+      }
+    </style>
+    <details id="stationPalm">
+      <summary>
+        <span><span class="palm-placard-title">My Palm</span><span class="palm-placard-caption">World map · Socials · My workspace</span></span>
+        <span class="palm-placard-action"><span class="palm-placard-open">Open&nbsp;›</span><span class="palm-placard-close">Close&nbsp;×</span></span>
+      </summary>
+      <section class="palm-pane" aria-label="My Palm workspace">
+        <div class="palm-pane-toolbar">
+          <button type="button" class="btn btn-secondary" id="stationPalmHome">Palm home</button>
+          <button type="button" class="btn btn-secondary" id="stationPalmClose">Close Palm</button>
+        </div>
+        <iframe id="stationPalmFrame" title="CyberCrowd Palm workspace" referrerpolicy="same-origin"></iframe>
+      </section>
+    </details>
+    <script>
+      (function(){
+        const panel=document.getElementById('stationPalm');
+        const frame=document.getElementById('stationPalmFrame');
+        const summary=panel.querySelector('summary');
+        function admitted(){
+          return window.CCAccount?.verified === true &&
+            !document.body.hasAttribute('data-station-locked') &&
+            !document.body.hasAttribute('data-station-entry');
+        }
+        function home(){
+          if(admitted() && panel.open) frame.src='/palm.html';
+        }
+        function close(){
+          panel.open=false;
+          summary.focus({preventScroll:true});
+          summary.scrollIntoView({block:'nearest'});
+        }
+        summary.addEventListener('click',function(event){
+          if(!admitted()) event.preventDefault();
+        });
+        panel.addEventListener('toggle',function(){
+          if(!panel.open) return;
+          if(!admitted()){panel.open=false;return;}
+          if(!frame.hasAttribute('src')) home();
+        });
+        document.getElementById('stationPalmHome').addEventListener('click',home);
+        document.getElementById('stationPalmClose').addEventListener('click',close);
+        document.querySelectorAll('[data-open-palm]').forEach(function(link){
+          link.addEventListener('click',function(event){
+            event.preventDefault();
+            if(!admitted()) return;
+            panel.open=true;
+            summary.focus({preventScroll:true});
+            panel.scrollIntoView({block:'start'});
+          });
+        });
+        // Do not keep a previous account's embedded workspace after sign-out.
+        window.addEventListener('cc-account-cleared',function(){
+          panel.open=false;
+          frame.removeAttribute('src');
+        });
+      })();
+    </script>
+
     <section id="stationMusicVideo" hidden aria-label="Now playing music video" style="width:100%;max-width:900px;margin:16px auto;padding:0 12px;box-sizing:border-box">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <h3 id="stationMusicVideoTitle">Music video</h3>
@@ -206,35 +286,6 @@
       <p id="karaokeEditStatus" role="status" hidden></p>
     </details>
     <script defer src="/cc-station-captions.js?v=karaoke-script-2"></script>
-
-    <!-- Original CyberCrowd Palm: same-origin workspace, independent of the radio receiver. -->
-    <details id="stationPalm" style="width:100%;max-width:1100px;margin:16px auto;padding:0 12px;box-sizing:border-box">
-      <summary class="btn btn-secondary" style="cursor:pointer">Open My Palm · World map</summary>
-      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 0">
-        <button type="button" class="btn btn-secondary" id="stationPalmHome">Palm home</button>
-        <button type="button" class="btn btn-secondary" id="stationPalmClose">Close Palm</button>
-      </div>
-      <iframe id="stationPalmFrame" title="CyberCrowd Palm workspace" style="display:block;width:100%;height:75vh;min-height:360px;border:1px solid #49646d;border-radius:8px;background:#08161c" referrerpolicy="same-origin"></iframe>
-    </details>
-    <script>
-      (function(){
-        const panel=document.getElementById('stationPalm');
-        const frame=document.getElementById('stationPalmFrame');
-        function home(){frame.src='/palm.html';}
-        panel.addEventListener('toggle',function(){
-          if(panel.open&&!frame.hasAttribute('src'))home();
-        });
-        document.getElementById('stationPalmHome').addEventListener('click',home);
-        document.getElementById('stationPalmClose').addEventListener('click',function(){
-          panel.open=false;panel.querySelector('summary').focus();
-        });
-        document.querySelectorAll('[data-open-palm]').forEach(function(link){
-          link.addEventListener('click',function(event){
-            event.preventDefault();panel.open=true;panel.scrollIntoView({block:'start'});
-          });
-        });
-      })();
-    </script>
 
     <!-- Film viewing: local playback only; independent of the station broadcast. -->
     <details id="stationFilm" style="max-width:1100px;margin:16px auto;padding:0 12px">
