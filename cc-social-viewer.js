@@ -69,7 +69,32 @@ Does NOT: Substitute social widgets or modify radio playback.
     browserSession = false;
   }
 
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.textContent = 'Retry Chromium';
+  retry.hidden = true;
+  note.after(retry);
+  retry.addEventListener('click', () => {
+    if (!panel.open || !activeHref || retry.hidden) return;
+    openBrowser(activeHref, title.textContent, ++viewVersion);
+  });
+
+  async function requestBrowserTicket() {
+    let timer;
+    try {
+      return await Promise.race([
+        window.CCAuthority.ask('/api/channel-projects', {session, action: 'browser-ticket'}),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(Error('Browser sign-in timed out.')), 15000);
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function openBrowser(href, platform, version) {
+    retry.hidden = true;
     frame.hidden = true;
     note.textContent = 'Opening ' + platform + ' in the browser…';
     browserWork = browserWork.then(async () => {
@@ -77,7 +102,7 @@ Does NOT: Substitute social widgets or modify radio playback.
       await closeBrowser();
       if (version !== viewVersion) return;
       if (session !== localStorage.getItem('ccr-session')) throw Error('Reload Channels to use the current account.');
-      const result = await window.CCAuthority.ask('/api/channel-projects', {session, action: 'browser-ticket'});
+      const result = await requestBrowserTicket();
       if (version !== viewVersion) return;
       if (!result.success || typeof result.ticket !== 'string') {
         throw Error(result.signIn ? 'Sign in again to open the browser.' : 'Browser sign-in is temporarily unavailable.');
@@ -109,7 +134,8 @@ Does NOT: Substitute social widgets or modify radio playback.
           ? 'The browser gateway could not be reached.' : error.message;
         frame.hidden = true;
         setBrowserPlaying(false);
-        note.textContent = message + ' Select View to retry Chromium.';
+        note.textContent = message;
+        retry.hidden = false;
       }
     });
   }
@@ -175,6 +201,7 @@ Does NOT: Substitute social widgets or modify radio playback.
     if (!panel.open) panel.showModal();
   }
   function clearFrame() {
+    retry.hidden = true;
     viewVersion++;
     activeHref = null;
     removeButton.hidden = true;
