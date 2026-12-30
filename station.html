@@ -179,6 +179,7 @@
     <style>
       #stationCaptions {max-width:680px;margin:1rem auto;padding:0 12px;color:white}
       #stationCaptions summary {cursor:pointer;list-style:none;text-align:center;padding:18px;border:2px solid #e1b753;border-radius:10px;background:#221806;color:#ffdf7f;font:bold 1.5rem system-ui}
+      #karaokeSongTitle {display:block;margin-top:4px;font:600 clamp(18px,4vw,24px)/1.3 system-ui;overflow-wrap:anywhere}
       #stationCaptions[open] summary {background:#ffd76b;color:#211805}
       #stationCaptions[open] .karaoke-note {display:inline-block;animation:karaoke-hop .5s ease 2}
       #stationCaptions .lyric-board {padding:16px;background:#090909;border:1px solid #8b702c;text-align:center;overflow-wrap:anywhere}
@@ -188,7 +189,7 @@
       @media(prefers-reduced-motion:reduce){#stationCaptions[open] .karaoke-note{animation:none}}
     </style>
     <details id="stationCaptions">
-      <summary><span class="karaoke-note" aria-hidden="true">♫</span> Karaoke</summary>
+      <summary><span class="karaoke-note" aria-hidden="true">♫</span> Karaoke<span id="karaokeSongTitle" role="status" dir="auto">Checking song…</span></summary>
       <div class="lyric-board"><p id="stationCaptionLine"></p><p id="stationCaptionNext"></p></div>
       <button type="button" id="karaokeEditLine" class="btn btn-secondary" style="min-height:44px" hidden>Edit lyrics</button>
       <button type="button" id="karaokeEditScript" class="btn btn-secondary" style="min-height:44px" hidden>Edit entire script</button>
@@ -205,6 +206,41 @@
       </form>
       <p id="karaokeEditStatus" role="status" hidden></p>
     </details>
+    <script>
+      (() => {
+        const label = document.getElementById('karaokeSongTitle');
+        let timer, active;
+        function display(title) {
+          const text = title || 'Song title unavailable';
+          if (label.textContent !== text) label.textContent = text;
+        }
+        async function update() {
+          clearTimeout(timer);
+          active?.abort();
+          if (document.hidden) return;
+          const request = active = new AbortController();
+          const timeout = setTimeout(() => request.abort(), 10000);
+          try {
+            const response = await fetch('https://radio-authority.cybercrowdradio.workers.dev/api/dj-controls', {
+              cache: 'no-store', signal: request.signal
+            });
+            const data = response.ok && await response.json();
+            if (request !== active) return;
+            const title = data?.success && data.now?.title;
+            display(typeof title === 'string' ? title.trim().replace(/&#(\d{1,7});/g, (raw, n) =>
+              n > 0 && n <= 0x10ffff ? String.fromCodePoint(Number(n)) : raw
+            ).replace(/&amp;/g, '&') : '');
+          } catch {
+            if (request === active) display('');
+          } finally {
+            clearTimeout(timeout);
+            if (request === active && !document.hidden) timer = setTimeout(update, 10000);
+          }
+        }
+        document.addEventListener('visibilitychange', update);
+        update();
+      })();
+    </script>
     <script defer src="/cc-station-captions.js?v=karaoke-script-2"></script>
 
     <!-- I PALM: owner-supplied emblem opens an independent coordinate-anchored workspace. Never modify receiver geometry. -->
