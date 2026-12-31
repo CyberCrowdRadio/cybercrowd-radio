@@ -353,8 +353,10 @@
         position = player.currentTime;
         changed = performance.now();
         delay = 1000;
-      } else if (performance.now() - changed >= 20000) {
-        reconnect();
+      } else {
+        // Slow initial headers are different from a stalled on-air stream.
+        const awaitingHeaders = !started && player.readyState === 0 && player.networkState === 2;
+        if (performance.now() - changed >= (awaitingHeaders ? 45000 : 20000)) reconnect();
       }
     }
 
@@ -376,14 +378,22 @@
           if (player.__ccSurroundReceiver && !player.__ccSurroundReceiver.failed) {
             window.CCSurroundReceiver.attach(player, url, cfg);
             coordinateFallback();
-          } else player.load();
+          } else {
+            // Rejoin the current live mount on a fresh request after a drop.
+            if (url === "https://stream.cybercrowdradio.com/stream") {
+              player.src = url + "?reconnect=" + Date.now();
+            } else player.load();
+          }
         }
         await player.play();
       } catch (err) {
         if (attempt !== generation || !wanted) return;
         if (err.name === "NotAllowedError") {
           pause();
-          if (err.name === "NotAllowedError") say("Tap Play to resume the station.");
+          say("Tap Play to resume the station.");
+          // A blocked play must remain reachable behind the sign-in curtain.
+          const resume = $("entryResume");
+          if (resume) resume.hidden = false;
         } else reconnect();
       }
     }
@@ -406,6 +416,8 @@
 
     listen(player, "playing", () => {
       if (!wanted || player.paused) return;
+      const resume = $("entryResume");
+      if (resume) resume.hidden = true;
       clearTimeout(retry);
       retry = null;
       changed = performance.now();
@@ -441,9 +453,18 @@
       connect();
     }
     listen(context, "statechange", () => wakeEQ());
-    listen(document, "visibilitychange", check);
-    listen(document, "resume", check);
-    listen(window, "pageshow", check);
+    // A phone can suspend the audio context while mail is open. Restore
+    // the existing output on return without pausing or unmuting it.
+    function recoverOutput() {
+      if (!wanted || document.hidden) return;
+      wakeEQ(true);
+      check();
+    }
+    listen(document, "visibilitychange", recoverOutput);
+    listen(document, "pointerup", () => wakeEQ(true));
+    listen(document, "keydown", () => wakeEQ(true));
+    listen(document, "resume", recoverOutput);
+    listen(window, "pageshow", recoverOutput);
     listen(window, "online", () => {
       if (!wanted) return;
       if (retry !== null || player.error || player.ended) tune(true);
@@ -535,6 +556,9 @@
   // ENTER is a start command, never a pause command. Keep the same audio across sign-in.
   window.CCToggleRadio = startRadio;
   window.CCStartRadio = startRadio;
+  document.addEventListener("click", event => {
+    if (event.target.id === "entryResume") startRadio();
+  });
 
   /* ============================================================
      3 BROADCAST MODES — switch on the fly
