@@ -340,7 +340,7 @@
     function check() {
       if (!wanted || retry !== null || navigator.onLine === false) return;
       if (player.error || player.ended) return reconnect();
-      if (player.paused) return pause();
+      if (player.paused) return reconnect();
       wakeEQ();
       if (player.currentTime !== position) {
         position = player.currentTime;
@@ -372,7 +372,7 @@
         await player.play();
       } catch (err) {
         if (attempt !== generation || !wanted) return;
-        if (err.name === "NotAllowedError" || err.name === "AbortError") {
+        if (err.name === "NotAllowedError") {
           pause();
           if (err.name === "NotAllowedError") say("Tap Play to resume the station.");
         } else reconnect();
@@ -404,8 +404,9 @@
       wakeEQ();
     });
     listen(player, "pause", () => {
-      // End of stream queues a pause event before ended.
-      if (wanted && player.paused && !player.ended && !player.error) pause();
+      // Explicit listener pause clears wanted first. An unexpected pause
+      // while the listener still wants live radio must reconnect.
+      if (wanted && player.paused && !player.ended && !player.error) reconnect();
     });
     listen(player, "ended", reconnect);
     listen(player, "error", () => {
