@@ -519,7 +519,6 @@
   }
 
   async function toggleRadio(startOnly = false) {
-    startOnly = startOnly === true;
     if (!stationStreamUrl) {
       say("The live stream is unavailable.");
       return;
@@ -527,25 +526,24 @@
     try {
       if (!audio) {
         audio = new Audio();
-        audio.crossOrigin = "anonymous";
-        if (window.CCSurroundReceiver) window.CCSurroundReceiver.attach(audio, stationStreamUrl, cfg);
-        else audio.src = stationStreamUrl;
+        audio.preload = "none";
         audio.setAttribute("data-cc-player", "1");
         window.CCPlayerAudio = audio;
-        if (!cfg.surroundUrl) audio.dataset.ccStereoBoost = "1";
-        audio.preload = "none";
-        const output = window.CCEQEngine?.prepareOutput?.();
-        if (!output) {
-          const player = audio;
-          player.volume = vol.value / 100;
-          vol.addEventListener("input", () => (player.volume = vol.value / 100));
-        }
-        receiverControl = liveReceiver(audio, stationStreamUrl, output);
+        audio.src = stationStreamUrl;
+        const player = audio;
+        const syncVolume = () => {
+          const value = vol ? Number(vol.value) / 100 : 0.8;
+          player.volume = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0.8;
+        };
+        syncVolume();
+        vol?.addEventListener("input", syncVolume);
+        receiverControl = liveReceiver(player, stationStreamUrl, null);
       }
-      return startOnly ? receiverControl.start() : receiverControl.tap();
-    } catch (_) {
+      return startOnly === true ? receiverControl.start() : receiverControl.tap();
+    } catch (error) {
+      console.error("CyberCrowd receiver:", error);
       setLive(false);
-      say("Couldn't reach the stream — it may be offline. Try again in a bit.");
+      say("Unable to connect. Tap Play to retry.");
     }
   }
 
