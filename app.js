@@ -372,7 +372,7 @@
         await player.play();
       } catch (err) {
         if (attempt !== generation || !wanted) return;
-        if (err.name === "NotAllowedError") {
+        if (err.name === "NotAllowedError" || err.name === "AbortError") {
           pause();
           if (err.name === "NotAllowedError") say("Tap Play to resume the station.");
         } else reconnect();
