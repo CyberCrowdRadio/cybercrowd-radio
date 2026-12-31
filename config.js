@@ -27,10 +27,10 @@ window.STATION_CONFIG = {
      e.g. "https://stream.example.com:8000/live".
      Leave empty ("") and the player shows an honest offline state.
      The audio streaming server is still undecided — do not fake it. */
-  streamUrl: "https://stream.cybercrowdradio.com/stream",
+  streamUrl: /Android/i.test(window.navigator.userAgent) ? new URL("/live-audio", window.location.origin).href : "https://stream.cybercrowdradio.com/stream",
   // Keep stereo live on air while the surround playlist is stuck on old segments.
   surroundUrl: "",
-  surroundForStreamUrl: "https://stream.cybercrowdradio.com/stream",
+  surroundForStreamUrl: /Android/i.test(window.navigator.userAgent) ? new URL("/live-audio", window.location.origin).href : "https://stream.cybercrowdradio.com/stream",
 
   /* ---------- Firebase (chat) ----------
      James set this up 2026-10-17 for real-time chat.
