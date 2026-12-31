@@ -451,21 +451,16 @@
     }
     try {
       if (!audio) {
+        // Emergency live recovery: use the same native MP3 path as the
+        // working public stream. No CORS/Web Audio graph or HLS in this path.
         audio = new Audio();
-        audio.crossOrigin = "anonymous";
-        if (window.CCSurroundReceiver) window.CCSurroundReceiver.attach(audio, stationStreamUrl, cfg);
-        else audio.src = stationStreamUrl;
+        audio.preload = "none";
+        audio.src = stationStreamUrl;
         audio.setAttribute("data-cc-player", "1");
         window.CCPlayerAudio = audio;
-        if (!cfg.surroundUrl) audio.dataset.ccStereoBoost = "1";
-        // The EQ graph owns listener volume when attached.
-        const attached = window.CCEQRail && window.CCEQRail.attachTo(audio);
-        audio.preload = "none";
-        if (!attached) {
-          const player = audio;
-          player.volume = vol.value / 100;
-          vol.addEventListener("input", () => (player.volume = vol.value / 100));
-        }
+        const player = audio;
+        player.volume = vol.value / 100;
+        vol.addEventListener("input", () => (player.volume = vol.value / 100));
         receiverControl = liveReceiver(audio, stationStreamUrl);
       }
       if (receiverControl.active() && !startOnly) receiverControl.pause();
@@ -554,7 +549,9 @@
     setModeButtons(mode);
     if (!wasPlaying) return;
     // Restart in the new mode.
-    if (mode === "aidj" && window.CCRadioDJ) {
+    if (mode === "aidj" && stationStreamUrl) {
+      return startRadio();
+    } else if (mode === "aidj" && window.CCRadioDJ) {
       window.CCRadioDJ.start(nowPlaying);
       setLive(true);
     } else if (mode === "straight") {
