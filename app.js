@@ -255,7 +255,7 @@
      THE RECEIVER — honest live player
      ============================================================ */
   const playBtn = $("playBtn");
-  const iconPlay = $("iconPlay"), iconPause = $("iconPause");
+  const iconPlay = $("iconPlay"), iconPause = $("iconPause"), iconMute = $("iconMute");
   const nowPlaying = $("nowPlaying");
   const streamState = $("streamState");
   const onairPill = $("onairPill"), onairText = $("onairText");
@@ -264,12 +264,22 @@
   let audio = null, playing = false;
   let receiverControl = null;
 
+  function setReceiverButton(active) {
+    const muted = !!audio?.muted;
+    iconPlay.style.display = active && !muted ? "none" : "";
+    iconPause.style.display = active && !muted ? "" : "none";
+    if (iconMute) {
+      iconMute.style.display = active ? "" : "none";
+      iconMute.textContent = muted ? "UNMUTE" : "MUTE";
+    }
+    playBtn.setAttribute("aria-label", active ? (muted ? "Unmute live radio" : "Mute live radio") : "Play live stream");
+    playBtn.setAttribute("aria-pressed", active && muted ? "true" : "false");
+  }
+
   function setLive(on) {
     playing = on;
     receiver.classList.toggle("playing", on);
-    iconPlay.style.display = on ? "none" : "";
-    iconPause.style.display = on ? "" : "none";
-    playBtn.setAttribute("aria-label", on ? "Pause live stream" : "Play live stream");
+    setReceiverButton(on);
     onairPill.classList.toggle("live", on);
     onairText.textContent = on ? "ON AIR" : "STANDBY";
     streamState.innerHTML = on ? "SIGNAL&nbsp;LIVE" : "SIGNAL&nbsp;OFFLINE";
@@ -322,7 +332,7 @@
       queueMicrotask(() => {
         if (!wanted || retry === null) return;
         streamState.textContent = "RECONNECTING";
-        playBtn.setAttribute("aria-label", "Cancel reconnection");
+        setReceiverButton(true);
       });
       retry = setTimeout(() => {
         if (!wanted || navigator.onLine === false) return;
@@ -356,6 +366,7 @@
       clearTimeout(retry);
       retry = null;
       wanted = true;
+      setReceiverButton(true);
       wakeEQ();
       changed = performance.now();
       position = player.currentTime;
@@ -404,8 +415,8 @@
       wakeEQ();
     });
     listen(player, "pause", () => {
-      // Explicit listener pause clears wanted first. An unexpected pause
-      // while the listener still wants live radio must reconnect.
+      // Only explicit receiver shutdown clears wanted. Mute never stops
+      // the stream; an unexpected media pause must reconnect.
       if (wanted && player.paused && !player.ended && !player.error) reconnect();
     });
     listen(player, "ended", reconnect);
@@ -423,7 +434,11 @@
       else check();
     });
 
-    const controls = { play: start, pause, stop: pause };
+    const controls = {
+      play: () => { player.muted = false; setReceiverButton(wanted); return start(); },
+      pause: () => { player.muted = true; setReceiverButton(wanted); },
+      stop: pause
+    };
     function bind(activate) {
       if (!session) return;
       for (const [action, handler] of Object.entries(controls)) {
@@ -464,8 +479,14 @@
         vol.addEventListener("input", () => (player.volume = vol.value / 100));
         receiverControl = liveReceiver(audio, stationStreamUrl);
       }
-      if (receiverControl.active() && !startOnly) receiverControl.pause();
-      else return receiverControl.start();
+      if (receiverControl.active() && !startOnly) {
+        // Mute is local only. Keep the live clock and connection running.
+        audio.muted = !audio.muted;
+        setReceiverButton(true);
+        return;
+      }
+      if (!receiverControl.active()) audio.muted = false;
+      return receiverControl.start();
     } catch (_) {
       setLive(false);
       say("Couldn't reach the stream — it may be offline. Try again in a bit.");
