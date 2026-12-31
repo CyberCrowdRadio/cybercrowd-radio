@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="preconnect" href="https://stream.cybercrowdradio.com" crossorigin="anonymous">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Cybercrowd Radio — A Museum With a Transmitter</title>
@@ -223,30 +222,24 @@
       #stationPalm h2 {font:700 1.55rem/1 Georgia,serif;color:#ffe29a;letter-spacing:.09em}
       #stationPalm .ipalm-head small {display:block;margin-top:4px;font:600 .65rem/1.1 system-ui;letter-spacing:.12em;color:#c8ac62}
       #stationPalm .ipalm-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(52px,1fr));gap:8px;flex:1;min-height:0}
-      #stationPalm .ipalm-tile {display:grid;grid-template-rows:auto auto;place-content:center stretch;place-items:center;min-width:0;min-height:0;padding:6px 2px;gap:clamp(5px,1.2vmin,18px);border:1px solid #8e6f2e;border-radius:9px;background:radial-gradient(ellipse at 50% 20%,#302917,#0e0d0a 75%);box-shadow:inset 0 1px #fbe6ae20;color:#fff1c6;font:750 clamp(1rem,5vw,3rem)/1.12 system-ui;text-align:center;cursor:pointer}
-      #stationPalm .ipalm-tile svg {width:clamp(32px,min(11vw,7vh),110px);height:clamp(32px,min(11vw,7vh),110px);fill:currentColor;filter:drop-shadow(0 0 5px #d9ad4a66)}
-      #stationPalm .ipalm-tile span {max-width:100%;text-wrap:balance;overflow-wrap:anywhere}
-      #stationPalm .ipalm-tile svg {color:#ffda77}
-      #stationPalmTitle {font:700 clamp(1rem,4.5vw,2.3rem)/1.15 system-ui}
-      #stationPalm h2 {margin:0;font-size:clamp(1.55rem,5vw,3rem)}
-      #stationPalm .ipalm-head {flex:none}
-      #stationPalm .ipalm-mark {width:clamp(38px,7vw,76px);height:auto}
+      #stationPalm .ipalm-tile {display:grid;grid-template-rows:1fr auto;place-items:center;min-width:0;min-height:0;padding:8px 3px;gap:4px;border:1px solid #8e6f2e;border-radius:9px;background:radial-gradient(ellipse at 50% 20%,#302917,#0e0d0a 75%);box-shadow:inset 0 1px #fbe6ae20;color:#f6d678;font:650 clamp(11px,1.05vw,15px)/1.14 system-ui;text-align:center;cursor:pointer}
+      #stationPalm .ipalm-tile svg {width:clamp(22px,2.2vw,34px);height:clamp(22px,2.2vw,34px);fill:currentColor;filter:drop-shadow(0 0 5px #d9ad4a66)}
+      #stationPalm .ipalm-tile span {overflow-wrap:anywhere}
       #stationPalm .ipalm-tile:hover {border-color:#ffe4a0;background:#302613}
       #stationPalm button:focus-visible {outline:3px solid #fff2c2;outline-offset:2px}
       #stationPalm .ipalm-pane {display:flex;flex-direction:column;flex:1;min-height:0;gap:8px}
       #stationPalm .ipalm-pane-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px}
-      #stationPalm .ipalm-control {min-height:44px;padding:6px 10px;background:#18140c;border:1px solid #b99530;border-radius:6px;color:#ffe29a;cursor:pointer;font:700 clamp(1rem,4vw,2rem) system-ui}
+      #stationPalm .ipalm-control {min-height:44px;padding:6px 10px;background:#18140c;border:1px solid #b99530;border-radius:6px;color:#ffe29a;cursor:pointer;font:700 .83rem system-ui}
       #stationPalmFrame {width:100%;flex:1;min-height:0;border:1px solid #80652e;border-radius:6px;background:#08161c}
       #stationPalm > * {width:100%;max-width:1140px;margin-inline:auto;box-sizing:border-box}
-      #stationPalm .ipalm-grid {min-height:calc(10rem + 220px)}
+      #stationPalm .ipalm-grid {min-height:280px}
       #stationPalm .ipalm-pane {min-height:180px}
       #stationPalmFrame {box-sizing:border-box}
-      #stationPalm #stationPalmDismiss {min-width:clamp(44px,8vw,84px);font-size:clamp(1.6rem,5vw,3rem);line-height:1}
+      #stationPalmDismiss {min-width:44px}
       @media(max-height:460px){
         #stationPalm {gap:6px;padding-block:6px}
-        #stationPalm .ipalm-grid {min-height:260px;gap:4px;grid-template-rows:repeat(4,minmax(62px,1fr))}
-        #stationPalm .ipalm-tile {display:flex;justify-content:center;padding:2px;font-size:clamp(1rem,3vw,1.5rem)}
-        #stationPalm .ipalm-tile svg {width:26px;height:26px;flex:none}
+        #stationPalm .ipalm-grid {min-height:200px;gap:4px;grid-template-rows:repeat(4,minmax(46px,1fr))}
+        #stationPalm .ipalm-tile {display:flex;justify-content:center;padding:2px}
       }
     </style>
     <button type="button" id="stationPalmLauncher" aria-label="Open iPalm" aria-controls="stationPalm" aria-expanded="false" hidden>
@@ -259,18 +252,18 @@
         <button class="ipalm-control" type="button" id="stationPalmDismiss" style="margin-left:auto" aria-label="Close iPalm">×</button>
       </header>
       <div class="ipalm-grid" id="stationPalmGrid">
-        <button type="button" class="ipalm-tile" data-seat="1" data-destination="/palm.html?view=map&amp;rev=2"><svg aria-hidden="true"><use href="/palm-icons.svg#googlemaps"/></svg><span>World map</span></button>
-        <button type="button" class="ipalm-tile" data-seat="2" data-destination="/palm.html?view=social&amp;rev=2"><svg aria-hidden="true"><use href="/palm-icons.svg#social"/></svg><span>Socials</span></button>
+        <button type="button" class="ipalm-tile" data-seat="1" data-destination="/palm.html?view=map"><svg aria-hidden="true"><use href="/palm-icons.svg#googlemaps"/></svg><span>World map</span></button>
+        <button type="button" class="ipalm-tile" data-seat="2" data-destination="/palm.html?view=social"><svg aria-hidden="true"><use href="/palm-icons.svg#social"/></svg><span>Socials</span></button>
         <button type="button" class="ipalm-tile" data-seat="3" data-destination="/channels.html"><svg aria-hidden="true"><use href="/palm-icons.svg#public"/></svg><span>Public</span></button>
         <button type="button" class="ipalm-tile" data-seat="4" data-destination="/uidl.html#projects"><svg aria-hidden="true"><use href="/palm-icons.svg#private"/></svg><span>Private</span></button>
         <button type="button" class="ipalm-tile" data-seat="5" data-destination="/market.html"><svg aria-hidden="true"><use href="/palm-icons.svg#shop"/></svg><span>Shop</span></button>
         <button type="button" class="ipalm-tile" data-seat="6" data-destination="/uidl.html#resume"><svg aria-hidden="true"><use href="/palm-icons.svg#ican"/></svg><span>I CAN</span></button>
         <button type="button" class="ipalm-tile" data-seat="7" data-destination="/uidl.html#identity"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM6 9h5v5H6zM14 10h4m-4 4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Dewey card</span></button>
-        <button type="button" class="ipalm-tile" data-seat="8" data-destination="/palm.html?view=feeds&amp;rev=2"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.7" fill="currentColor"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" fill="none" stroke="currentColor" stroke-width="2.2"/></svg><span>My feeds</span></button>
-        <button type="button" class="ipalm-tile" data-seat="9" data-destination="/palm.html?view=activity&amp;rev=2"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-7 4 14 3-7h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Activity</span></button>
-        <button type="button" class="ipalm-tile" data-seat="10" data-destination="/service.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h18v13H3zM8 7V4h8v3M3 12h18M10 12v3h4v-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Cyber<wbr>Services</span></button>
+        <button type="button" class="ipalm-tile" data-seat="8" data-destination="/palm.html?view=feeds"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.7" fill="currentColor"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" fill="none" stroke="currentColor" stroke-width="2.2"/></svg><span>My feeds</span></button>
+        <button type="button" class="ipalm-tile" data-seat="9" data-destination="/palm.html?view=activity"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-7 4 14 3-7h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Activity</span></button>
+        <button type="button" class="ipalm-tile" data-seat="10" data-destination="/service.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h18v13H3zM8 7V4h8v3M3 12h18M10 12v3h4v-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>CyberServices</span></button>
         <button type="button" class="ipalm-tile" data-seat="11" data-destination="/adworm.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM6 8h12v8H6zM3 10h3M18 10h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>adWorm</span></button>
-        <button type="button" class="ipalm-tile" data-seat="12" data-destination="/ipalm-cybercade.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 7h10c3 0 4 3 5 7 1 5-2 6-5 2H7c-3 4-6 3-5-2 1-4 2-7 5-7zM8 10v5m-2.5-2.5h5M16 11h.01M18 14h.01" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Cyber<wbr>Cade</span></button>
+        <button type="button" class="ipalm-tile" data-seat="12" data-destination="/ipalm-cybercade.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 7h10c3 0 4 3 5 7 1 5-2 6-5 2H7c-3 4-6 3-5-2 1-4 2-7 5-7zM8 10v5m-2.5-2.5h5M16 11h.01M18 14h.01" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>CyberCade</span></button>
       </div>
       <section class="ipalm-pane" id="stationPalmPane" aria-label="iPalm application" hidden>
         <div class="ipalm-pane-toolbar">
@@ -477,11 +470,11 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="config.js?v=verified-live-20261231"></script>
+  <script src="config.js?v=live-entry-1"></script>
   <script src="cc-stream.js"></script>
   <script src="vendor/hls.light.min.js?v=1.6.13"></script>
   <script src="cc-surround-receiver.js?v=2"></script>
-  <script src="app.js?v=entry-live-3"></script>
+  <script src="app.js?v=live-recovery-2"></script>
   <script src="announcer.js"></script>
   <script src="playlist.js"></script>
   <script src="dj-sequence.js"></script>
@@ -495,15 +488,15 @@
   <script src="cc-dj-controls.js?v=source-1"></script>
   <script src="cc-skip.js"></script>
   <script src="cc-presence.js?v=2"></script><script src="cc-welcome-window.js"></script><script src="cc-shared-song.js?v=2"></script><script src="cc-share-dialog.js?v=song-2"></script>
-  <script src="cc-broadcast.js?v=single-live-receiver-1"></script>
+  <script src="cc-broadcast.js"></script>
   <script src="cc-station-ai.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script src="cc-membership.js"></script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   <script src="cc-authority.js"></script>
-  <script src="cc-signup-overlay.js?v=explicit-entry-2"></script>
-  <script src="cc-play-live.js?v=live-start-2"></script>
-  <script src="cc-eq-engine.js?v=live-start-2"></script>
+  <script src="cc-signup-overlay.js?v=verified-entry-1"></script>
+  <script src="cc-play-live.js"></script>
+  <script src="cc-eq-engine.js?v=eq-phone-groups-1"></script>
   <script src="cc-eq-rail.js"></script>
   <script src="cc-eq-faders.js?v=27-band-eq-1"></script>
   <script src="cc-eq-reset.js?v=27-band-eq-1"></script>
@@ -534,7 +527,6 @@
       
       <p id="signupProgress" role="status" style="font-size:1.25rem;font-weight:bold;color:#ffd700;">Step 1 of 3 — Your email</p>
       <!-- Step 1: Email -->
-      <button id="entryResume" type="button" hidden style="width:100%;min-height:44px;margin-bottom:12px;background:#ffd700;color:#171000">Resume live radio</button>
       <div id="signupStepEmail">
         <h2 style="color:#e9c979;font-family:Georgia,serif;margin:0 0 10px;text-align:center;">Verify your email to enter</h2>
         <p style="color:#fff;text-align:center;margin:0 0 12px;"><strong>Listening is free.</strong> Sign in with a verified email to enter. Membership for posting is $3.99/month.</p>
@@ -551,7 +543,7 @@
       <div id="signupStepCheck" style="display:none;text-align:center;">
         <h2 style="color:#e9c979;font-family:Georgia,serif;margin:0 0 15px;">CYBERCROWD RADIO</h2>
         <p style="color:#fff;font-size:1.1rem;">Open your email and tap “Confirm my email”. Your account setup opens from that link.</p>
-        <p style="color:#888;font-size:0.85rem;margin-top:15px;">Check Spam or Junk before requesting another link. If you find the message there, mark it as Not Spam. The radio keeps playing here.</p>
+        <p style="color:#888;font-size:0.85rem;margin-top:15px;">The radio keeps playing here while you check your email.</p>
         <button type="button" id="signupChangeEmail" style="padding:14px;font-size:1.1rem;">Wrong address or need a new link?</button>
       </div>
 

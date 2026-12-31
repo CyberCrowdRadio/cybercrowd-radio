@@ -296,38 +296,9 @@ async function facebookPageStatus(request, url) {
   } catch {return Response.json({available: null}, {status: 503});}
 }
 
-// Relay the one live Icecast broadcast without caching, seeking or buffering it.
-async function liveStationAudio(request) {
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
-  }
-  const headers = {
-    "Content-Type": "audio/mpeg",
-    "Cache-Control": "no-store, no-cache, must-revalidate, no-transform",
-    "Accept-Ranges": "none",
-    "X-Content-Type-Options": "nosniff",
-  };
-  try {
-    const upstream = await fetch("https://stream.cybercrowdradio.com/stream", {
-      method: request.method,
-      headers: { "Accept": "audio/mpeg", "Icy-MetaData": "0", "Cache-Control": "no-cache" },
-      cf: { cacheTtl: 0, cacheEverything: false },
-      redirect: "follow",
-    });
-    if (!upstream.ok || !/^audio\/(?:mpeg|mp3)(?:\s*;|$)/i.test(upstream.headers.get("Content-Type") || "")) {
-      if (upstream.body) await upstream.body.cancel();
-      return new Response("Live broadcast unavailable (upstream HTTP " + upstream.status + ")", { status: 502, headers: { "Cache-Control": "no-store" } });
-    }
-    return new Response(request.method === "HEAD" ? null : upstream.body, { status: 200, headers });
-  } catch (_) {
-    return new Response("Live broadcast unavailable (upstream connection failed)", { status: 502, headers: { "Cache-Control": "no-store" } });
-  }
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/live-audio") return liveStationAudio(request);
     if (url.pathname === "/api/station-access") return stationAccess(request, url, env.RADIO_AUTHORITY);
     if(url.pathname === "/api/creator-media") return creatorMedia(request,env,url);
     if (/^\/(?:post\/[^/]+|api\/source-posts(?:\/[^/]+)?)$/.test(url.pathname)) {

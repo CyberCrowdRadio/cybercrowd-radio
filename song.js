@@ -18,10 +18,7 @@
   }
   const {audio, track} = song;
   playButton.onclick = song.toggle;
-  const signup = new URL('/signup', window.location.origin);
-  const ref = new URL(window.location.href).searchParams.get('ref');
-  if (ref) signup.searchParams.set('ref', ref);
-  el('entrance').href = signup.href;
+  el('entrance').href = song.entrance;
   const seek = el('seek');
   let cues = [], last = -2;
   function clock(seconds) {

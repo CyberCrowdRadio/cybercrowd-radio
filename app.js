@@ -268,13 +268,8 @@
     playing = on;
     receiver.classList.toggle("playing", on);
     iconPlay.style.display = on ? "none" : "";
-    iconPause.style.display = "none";
-    const mute = $("iconMute");
-    if (mute) {
-      mute.style.display = on ? "" : "none";
-      mute.textContent = audio?.muted ? "UNMUTE" : "MUTE";
-    }
-    playBtn.setAttribute("aria-label", on ? (audio?.muted ? "Unmute live stream" : "Mute live stream") : "Play live stream");
+    iconPause.style.display = on ? "" : "none";
+    playBtn.setAttribute("aria-label", on ? "Pause live stream" : "Play live stream");
     onairPill.classList.toggle("live", on);
     onairText.textContent = on ? "ON AIR" : "STANDBY";
     streamState.innerHTML = on ? "SIGNAL&nbsp;LIVE" : "SIGNAL&nbsp;OFFLINE";
@@ -286,8 +281,8 @@
 
   // Keep one audio element and EQ graph across retries. Visibility is never
   // permission to start playback. Only a listener action sets wanted.
-  function liveReceiver(player, url, output = null) {
-    const context = player._ccEqSource?.context || output;
+  function liveReceiver(player, url) {
+    const context = player._ccEqSource?.context;
     const session = navigator.mediaSession;
     const events = new AbortController();
     const listen = (target, event, fn) =>
@@ -295,9 +290,7 @@
     let wanted = false, generation = 0, retry = null, watch = null;
     let delay = 1000, position = 0, changed = 0, pendingResume = false;
 
-    let started = false;
     function display(on) {
-      started = on;
       setLive(on);
       if (session) session.playbackState = on ? "playing" : "paused";
     }
@@ -314,8 +307,8 @@
       display(false);
     }
 
-    function wakeEQ(userGesture = false) {
-      if (!wanted || !context || (pendingResume && userGesture !== true) ||
+    function wakeEQ() {
+      if (!wanted || !context || pendingResume ||
           !["suspended", "interrupted"].includes(context.state)) return;
       pendingResume = true;
       context.resume().catch(() => {}).finally(() => { pendingResume = false; });
@@ -329,7 +322,7 @@
       queueMicrotask(() => {
         if (!wanted || retry === null) return;
         streamState.textContent = "RECONNECTING";
-        playBtn.setAttribute("aria-label", "Retry live stream");
+        playBtn.setAttribute("aria-label", "Cancel reconnection");
       });
       retry = setTimeout(() => {
         if (!wanted || navigator.onLine === false) return;
@@ -347,16 +340,14 @@
     function check() {
       if (!wanted || retry !== null || navigator.onLine === false) return;
       if (player.error || player.ended) return reconnect();
-      if (player.paused) return reconnect();
+      if (player.paused) return pause();
       wakeEQ();
       if (player.currentTime !== position) {
         position = player.currentTime;
         changed = performance.now();
         delay = 1000;
-      } else {
-        // Slow initial headers are different from a stalled on-air stream.
-        const awaitingHeaders = !started && player.readyState === 0 && player.networkState === 2;
-        if (performance.now() - changed >= (awaitingHeaders ? 45000 : 20000)) reconnect();
+      } else if (performance.now() - changed >= 20000) {
+        reconnect();
       }
     }
 
@@ -365,8 +356,6 @@
       clearTimeout(retry);
       retry = null;
       wanted = true;
-      started = false;
-      streamState.textContent = reload ? "RECONNECTING" : "CONNECTING";
       wakeEQ();
       changed = performance.now();
       position = player.currentTime;
@@ -378,22 +367,14 @@
           if (player.__ccSurroundReceiver && !player.__ccSurroundReceiver.failed) {
             window.CCSurroundReceiver.attach(player, url, cfg);
             coordinateFallback();
-          } else {
-            // Rejoin the current live mount on a fresh request after a drop.
-            if (url === "https://stream.cybercrowdradio.com/stream") {
-              player.src = url + "?reconnect=" + Date.now();
-            } else player.load();
-          }
+          } else player.load();
         }
         await player.play();
       } catch (err) {
         if (attempt !== generation || !wanted) return;
-        if (err.name === "NotAllowedError") {
+        if (err.name === "NotAllowedError" || err.name === "AbortError") {
           pause();
-          say("Tap Play to resume the station.");
-          // A blocked play must remain reachable behind the sign-in curtain.
-          const resume = $("entryResume");
-          if (resume) resume.hidden = false;
+          if (err.name === "NotAllowedError") say("Tap Play to resume the station.");
         } else reconnect();
       }
     }
@@ -416,8 +397,6 @@
 
     listen(player, "playing", () => {
       if (!wanted || player.paused) return;
-      const resume = $("entryResume");
-      if (resume) resume.hidden = true;
       clearTimeout(retry);
       retry = null;
       changed = performance.now();
@@ -425,80 +404,25 @@
       wakeEQ();
     });
     listen(player, "pause", () => {
-      // Only teardown or denied playback clears wanted. An unexpected pause
-      // while the listener still wants live radio must reconnect.
-      if (wanted && player.paused && !player.ended && !player.error) reconnect();
+      // End of stream queues a pause event before ended.
+      if (wanted && player.paused && !player.ended && !player.error) pause();
     });
     listen(player, "ended", reconnect);
     listen(player, "error", () => {
       // The native HLS handler may already have cleared the error via load().
       if (player.error || !player.__ccSurroundReceiver?.failed) reconnect();
     });
-    // Keep native output until the EQ can actually pass audio. Attaching a
-    // MediaElementSource to a suspended context would silence this player.
-    if (output) {
-      const syncVolume = () => {
-        if (!player._ccEqSource) player.volume = vol.value / 100;
-      };
-      const connect = () => {
-        if (output.state !== "running" || player._ccEqSource) return;
-        if (window.CCEQRail?.attachTo(player)) {
-          window.CCEQEngine.setVolume(vol.value / 100);
-          player.volume = 1;
-        }
-      };
-      syncVolume();
-      listen(vol, "input", syncVolume);
-      listen(output, "statechange", connect);
-      connect();
-    }
-    listen(context, "statechange", () => wakeEQ());
-    // A phone can suspend the audio context while mail is open. Restore
-    // the existing output on return without pausing or unmuting it.
-    function recoverOutput() {
-      if (!wanted || document.hidden) return;
-      wakeEQ(true);
-      check();
-    }
-    listen(document, "visibilitychange", recoverOutput);
-    listen(document, "pointerup", () => wakeEQ(true));
-    listen(document, "keydown", () => wakeEQ(true));
-    listen(document, "resume", recoverOutput);
-    listen(window, "pageshow", recoverOutput);
+    listen(context, "statechange", wakeEQ);
+    listen(document, "visibilitychange", check);
+    listen(document, "resume", check);
+    listen(window, "pageshow", check);
     listen(window, "online", () => {
       if (!wanted) return;
       if (retry !== null || player.error || player.ended) tune(true);
       else check();
     });
 
-    function mute(value) {
-      player.muted = value;
-      if (wanted && !player.paused && retry === null) {
-        const label = $("iconMute");
-        if (label) label.textContent = value ? "UNMUTE" : "MUTE";
-        playBtn.setAttribute("aria-label", value ? "Unmute live stream" : "Mute live stream");
-      }
-    }
-    function tap() {
-      // play() clears paused before the first audio arrives. The visible Play
-      // button must never silence a pending connection or suspended EQ.
-      const blocked = player._ccEqSource && context && ["suspended", "interrupted"].includes(context.state);
-      if (blocked) wakeEQ(true);
-      if (!wanted || player.paused || player.error || player.ended || retry !== null) {
-        mute(false);
-        return start();
-      }
-      if (!started || blocked) {
-        mute(false);
-        if (performance.now() - changed >= 8000 && !started) return tune(true);
-        return;
-      }
-      mute(!player.muted);
-    }
-    const controls = {
-      play: () => { wakeEQ(true); mute(false); return start(); },
-      pause: () => mute(true), stop: () => mute(true)
-    };
+    const controls = { play: start, pause, stop: pause };
     function bind(activate) {
       if (!session) return;
       for (const [action, handler] of Object.entries(controls)) {
@@ -507,7 +431,8 @@
     }
     bind(true);
     return {
-      start, tap,
+      start, pause,
+      active: () => wanted,
       dispose() {
         events.abort();
         bind(false);
@@ -533,16 +458,18 @@
         audio.setAttribute("data-cc-player", "1");
         window.CCPlayerAudio = audio;
         if (!cfg.surroundUrl) audio.dataset.ccStereoBoost = "1";
+        // The EQ graph owns listener volume when attached.
+        const attached = window.CCEQRail && window.CCEQRail.attachTo(audio);
         audio.preload = "none";
-        const output = window.CCEQEngine?.prepareOutput?.();
-        if (!output) {
+        if (!attached) {
           const player = audio;
           player.volume = vol.value / 100;
           vol.addEventListener("input", () => (player.volume = vol.value / 100));
         }
-        receiverControl = liveReceiver(audio, stationStreamUrl, output);
+        receiverControl = liveReceiver(audio, stationStreamUrl);
       }
-      return startOnly ? receiverControl.start() : receiverControl.tap();
+      if (receiverControl.active() && !startOnly) receiverControl.pause();
+      else return receiverControl.start();
     } catch (_) {
       setLive(false);
       say("Couldn't reach the stream — it may be offline. Try again in a bit.");
@@ -556,9 +483,6 @@
   // ENTER is a start command, never a pause command. Keep the same audio across sign-in.
   window.CCToggleRadio = startRadio;
   window.CCStartRadio = startRadio;
-  document.addEventListener("click", event => {
-    if (event.target.id === "entryResume") startRadio();
-  });
 
   /* ============================================================
      3 BROADCAST MODES — switch on the fly
@@ -621,18 +545,13 @@
     }
   }
   function switchMode(mode) {
-    // Re-selecting the active station must not tear down an in-flight ENTER.
-    if (mode === "aidj" && bcastMode === mode && stationStreamUrl &&
-        (!window.CCRadioDJ || window.CCRadioDJ.isStopped())) return startRadio();
     const wasPlaying = playing;
     stopAllModes();
     setLive(false);
     setModeButtons(mode);
     if (!wasPlaying) return;
     // Restart in the new mode.
-    if (mode === "aidj" && stationStreamUrl) {
-      return startRadio();
-    } else if (mode === "aidj" && window.CCRadioDJ) {
+    if (mode === "aidj" && window.CCRadioDJ) {
       window.CCRadioDJ.start(nowPlaying);
       setLive(true);
     } else if (mode === "straight") {

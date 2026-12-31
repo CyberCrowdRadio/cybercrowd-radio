@@ -97,15 +97,6 @@ window.CCEQEngine = (function () {
     masterGain.connect(ctx.destination);
   }
 
-  // Unlock the output on the listener's gesture, before routing any audio into it.
-  function prepareOutput() {
-    try {
-      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-      if (ctx.state !== 'running') ctx.resume().catch(function () {});
-      return ctx;
-    } catch (_) { return null; }
-  }
-
   function attach(audioEl) {
     if (!audioEl) return false;
     if (element === audioEl && source) return true;
@@ -263,7 +254,6 @@ window.CCEQEngine = (function () {
       return analyser;
     },
     audioContext: audioContext,
-    prepareOutput: prepareOutput,
     playOverlay: playOverlay,
     attach: attach,
     setBand: setBand,
