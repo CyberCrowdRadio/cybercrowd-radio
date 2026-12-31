@@ -474,16 +474,21 @@
     }
     try {
       if (!audio) {
-        // Emergency live recovery: use the same native MP3 path as the
-        // working public stream. No CORS/Web Audio graph or HLS in this path.
         audio = new Audio();
-        audio.preload = "none";
-        audio.src = stationStreamUrl;
+        audio.crossOrigin = "anonymous";
+        if (window.CCSurroundReceiver) window.CCSurroundReceiver.attach(audio, stationStreamUrl, cfg);
+        else audio.src = stationStreamUrl;
         audio.setAttribute("data-cc-player", "1");
         window.CCPlayerAudio = audio;
-        const player = audio;
-        player.volume = vol.value / 100;
-        vol.addEventListener("input", () => (player.volume = vol.value / 100));
+        if (!cfg.surroundUrl) audio.dataset.ccStereoBoost = "1";
+        // The EQ graph owns listener volume when attached.
+        const attached = window.CCEQRail && window.CCEQRail.attachTo(audio);
+        audio.preload = "none";
+        if (!attached) {
+          const player = audio;
+          player.volume = vol.value / 100;
+          vol.addEventListener("input", () => (player.volume = vol.value / 100));
+        }
         receiverControl = liveReceiver(audio, stationStreamUrl);
       }
       return startOnly ? receiverControl.start() : receiverControl.tap();
