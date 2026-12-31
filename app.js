@@ -545,6 +545,9 @@
     }
   }
   function switchMode(mode) {
+    // Re-selecting the active station must not tear down an in-flight ENTER.
+    if (mode === "aidj" && bcastMode === mode && stationStreamUrl &&
+        (!window.CCRadioDJ || window.CCRadioDJ.isStopped())) return startRadio();
     const wasPlaying = playing;
     stopAllModes();
     setLive(false);
