@@ -15,15 +15,16 @@
     var onairPill = document.getElementById("onairPill");
     var onairText = document.getElementById("onairText");
     var receiver = playBtn ? playBtn.closest(".receiver") : null;
+    var muted = !!(window.CCPlayerAudio && window.CCPlayerAudio.muted);
     if (receiver) receiver.classList.toggle("playing", on);
     if (iconPlay) iconPlay.style.display = on ? "none" : "";
     if (iconMute) {
       iconMute.style.display = on ? "" : "none";
-      if (on) iconMute.textContent = "MUTE";
+      if (on) iconMute.textContent = muted ? "UNMUTE" : "MUTE";
     }
-    if (iconPause) iconPause.style.display = on ? "" : "none";
+    if (iconPause) iconPause.style.display = "none";
     if (playBtn) {
-      playBtn.setAttribute("aria-label", on ? "Pause live stream" : "Play live stream");
+      playBtn.setAttribute("aria-label", on ? (muted ? "Unmute live stream" : "Mute live stream") : "Play live stream");
     }
     if (onairPill) onairPill.classList.toggle("live", on);
     if (onairText) onairText.textContent = on ? "ON AIR" : "STANDBY";
