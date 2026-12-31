@@ -311,16 +311,16 @@ async function liveStationAudio(request) {
     const upstream = await fetch("https://stream.cybercrowdradio.com/stream", {
       method: request.method,
       headers: { "Accept": "audio/mpeg", "Icy-MetaData": "0", "Cache-Control": "no-cache" },
-      cache: "no-store",
-      redirect: "error",
+      cf: { cacheTtl: 0, cacheEverything: false },
+      redirect: "follow",
     });
     if (!upstream.ok || !/^audio\/(?:mpeg|mp3)(?:\s*;|$)/i.test(upstream.headers.get("Content-Type") || "")) {
       if (upstream.body) await upstream.body.cancel();
-      return new Response("Live broadcast unavailable", { status: 502, headers: { "Cache-Control": "no-store" } });
+      return new Response("Live broadcast unavailable (upstream HTTP " + upstream.status + ")", { status: 502, headers: { "Cache-Control": "no-store" } });
     }
     return new Response(request.method === "HEAD" ? null : upstream.body, { status: 200, headers });
   } catch (_) {
-    return new Response("Live broadcast unavailable", { status: 502, headers: { "Cache-Control": "no-store" } });
+    return new Response("Live broadcast unavailable (upstream connection failed)", { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }
 
