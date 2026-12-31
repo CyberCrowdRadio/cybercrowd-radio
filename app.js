@@ -286,8 +286,8 @@
 
   // Keep one audio element and EQ graph across retries. Visibility is never
   // permission to start playback. Only a listener action sets wanted.
-  function liveReceiver(player, url) {
-    const context = player._ccEqSource?.context;
+  function liveReceiver(player, url, output = null) {
+    const context = player._ccEqSource?.context || output;
     const session = navigator.mediaSession;
     const events = new AbortController();
     const listen = (target, event, fn) =>
@@ -295,7 +295,9 @@
     let wanted = false, generation = 0, retry = null, watch = null;
     let delay = 1000, position = 0, changed = 0, pendingResume = false;
 
+    let started = false;
     function display(on) {
+      started = on;
       setLive(on);
       if (session) session.playbackState = on ? "playing" : "paused";
     }
@@ -312,8 +314,8 @@
       display(false);
     }
 
-    function wakeEQ() {
-      if (!wanted || !context || pendingResume ||
+    function wakeEQ(userGesture = false) {
+      if (!wanted || !context || (pendingResume && userGesture !== true) ||
           !["suspended", "interrupted"].includes(context.state)) return;
       pendingResume = true;
       context.resume().catch(() => {}).finally(() => { pendingResume = false; });
@@ -361,6 +363,8 @@
       clearTimeout(retry);
       retry = null;
       wanted = true;
+      started = false;
+      streamState.textContent = reload ? "RECONNECTING" : "CONNECTING";
       wakeEQ();
       changed = performance.now();
       position = player.currentTime;
@@ -418,7 +422,25 @@
       // The native HLS handler may already have cleared the error via load().
       if (player.error || !player.__ccSurroundReceiver?.failed) reconnect();
     });
-    listen(context, "statechange", wakeEQ);
+    // Keep native output until the EQ can actually pass audio. Attaching a
+    // MediaElementSource to a suspended context would silence this player.
+    if (output) {
+      const syncVolume = () => {
+        if (!player._ccEqSource) player.volume = vol.value / 100;
+      };
+      const connect = () => {
+        if (output.state !== "running" || player._ccEqSource) return;
+        if (window.CCEQRail?.attachTo(player)) {
+          window.CCEQEngine.setVolume(vol.value / 100);
+          player.volume = 1;
+        }
+      };
+      syncVolume();
+      listen(vol, "input", syncVolume);
+      listen(output, "statechange", connect);
+      connect();
+    }
+    listen(context, "statechange", () => wakeEQ());
     listen(document, "visibilitychange", check);
     listen(document, "resume", check);
     listen(window, "pageshow", check);
@@ -437,14 +459,23 @@
       }
     }
     function tap() {
+      // play() clears paused before the first audio arrives. The visible Play
+      // button must never silence a pending connection or suspended EQ.
+      const blocked = player._ccEqSource && context && ["suspended", "interrupted"].includes(context.state);
+      if (blocked) wakeEQ(true);
       if (!wanted || player.paused || player.error || player.ended || retry !== null) {
         mute(false);
         return start();
       }
+      if (!started || blocked) {
+        mute(false);
+        if (performance.now() - changed >= 8000 && !started) return tune(true);
+        return;
+      }
       mute(!player.muted);
     }
     const controls = {
-      play: () => { mute(false); return start(); },
+      play: () => { wakeEQ(true); mute(false); return start(); },
       pause: () => mute(true), stop: () => mute(true)
     };
     function bind(activate) {
@@ -481,15 +512,14 @@
         audio.setAttribute("data-cc-player", "1");
         window.CCPlayerAudio = audio;
         if (!cfg.surroundUrl) audio.dataset.ccStereoBoost = "1";
-        // The EQ graph owns listener volume when attached.
-        const attached = window.CCEQRail && window.CCEQRail.attachTo(audio);
         audio.preload = "none";
-        if (!attached) {
+        const output = window.CCEQEngine?.prepareOutput?.();
+        if (!output) {
           const player = audio;
           player.volume = vol.value / 100;
           vol.addEventListener("input", () => (player.volume = vol.value / 100));
         }
-        receiverControl = liveReceiver(audio, stationStreamUrl);
+        receiverControl = liveReceiver(audio, stationStreamUrl, output);
       }
       return startOnly ? receiverControl.start() : receiverControl.tap();
     } catch (_) {
