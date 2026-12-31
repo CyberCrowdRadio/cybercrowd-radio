@@ -268,8 +268,13 @@
     playing = on;
     receiver.classList.toggle("playing", on);
     iconPlay.style.display = on ? "none" : "";
-    iconPause.style.display = on ? "" : "none";
-    playBtn.setAttribute("aria-label", on ? "Pause live stream" : "Play live stream");
+    iconPause.style.display = "none";
+    const mute = $("iconMute");
+    if (mute) {
+      mute.style.display = on ? "" : "none";
+      mute.textContent = audio?.muted ? "UNMUTE" : "MUTE";
+    }
+    playBtn.setAttribute("aria-label", on ? (audio?.muted ? "Unmute live stream" : "Mute live stream") : "Play live stream");
     onairPill.classList.toggle("live", on);
     onairText.textContent = on ? "ON AIR" : "STANDBY";
     streamState.innerHTML = on ? "SIGNAL&nbsp;LIVE" : "SIGNAL&nbsp;OFFLINE";
@@ -322,7 +327,7 @@
       queueMicrotask(() => {
         if (!wanted || retry === null) return;
         streamState.textContent = "RECONNECTING";
-        playBtn.setAttribute("aria-label", "Cancel reconnection");
+        playBtn.setAttribute("aria-label", "Retry live stream");
       });
       retry = setTimeout(() => {
         if (!wanted || navigator.onLine === false) return;
@@ -404,7 +409,7 @@
       wakeEQ();
     });
     listen(player, "pause", () => {
-      // Explicit listener pause clears wanted first. An unexpected pause
+      // Only teardown or denied playback clears wanted. An unexpected pause
       // while the listener still wants live radio must reconnect.
       if (wanted && player.paused && !player.ended && !player.error) reconnect();
     });
@@ -423,7 +428,25 @@
       else check();
     });
 
-    const controls = { play: start, pause, stop: pause };
+    function mute(value) {
+      player.muted = value;
+      if (wanted && !player.paused && retry === null) {
+        const label = $("iconMute");
+        if (label) label.textContent = value ? "UNMUTE" : "MUTE";
+        playBtn.setAttribute("aria-label", value ? "Unmute live stream" : "Mute live stream");
+      }
+    }
+    function tap() {
+      if (!wanted || player.paused || player.error || player.ended || retry !== null) {
+        mute(false);
+        return start();
+      }
+      mute(!player.muted);
+    }
+    const controls = {
+      play: () => { mute(false); return start(); },
+      pause: () => mute(true), stop: () => mute(true)
+    };
     function bind(activate) {
       if (!session) return;
       for (const [action, handler] of Object.entries(controls)) {
@@ -432,8 +455,7 @@
     }
     bind(true);
     return {
-      start, pause,
-      active: () => wanted,
+      start, tap,
       dispose() {
         events.abort();
         bind(false);
@@ -464,8 +486,7 @@
         vol.addEventListener("input", () => (player.volume = vol.value / 100));
         receiverControl = liveReceiver(audio, stationStreamUrl);
       }
-      if (receiverControl.active() && !startOnly) receiverControl.pause();
-      else return receiverControl.start();
+      return startOnly ? receiverControl.start() : receiverControl.tap();
     } catch (_) {
       setLive(false);
       say("Couldn't reach the stream — it may be offline. Try again in a bit.");
