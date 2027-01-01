@@ -281,15 +281,15 @@
 
   // Keep one audio element and EQ graph across retries. Visibility is never
   // permission to start playback. Only a listener action sets wanted.
-  function liveReceiver(player, url) {
-    const context = player._ccEqSource?.context;
+  function liveReceiver(player, url, output = null) {
+    const context = player._ccEqSource?.context || output;
     const session = navigator.mediaSession;
     const events = new AbortController();
     const listen = (target, event, fn) =>
       target?.addEventListener(event, fn, { signal: events.signal });
     let wanted = false, generation = 0, retry = null, watch = null;
     let delay = 1000, position = 0, changed = 0, pendingResume = false;
-    let tuning = false, muted = false;
+    let tuning = false, muted = false, started = false;
 
     function showMute() {
       // After ENTER, the button controls listener volume, never the transport.
@@ -311,6 +311,7 @@
     }
 
     function display(on) {
+      started = on;
       setLive(on);
       if (session) session.playbackState = on ? "playing" : "paused";
       showMute();
@@ -330,8 +331,8 @@
       display(false);
     }
 
-    function wakeEQ() {
-      if (!wanted || !context || pendingResume ||
+    function wakeEQ(userGesture = false) {
+      if (!wanted || !context || (pendingResume && userGesture !== true) ||
           !["suspended", "interrupted"].includes(context.state)) return;
       pendingResume = true;
       context.resume().catch(() => {}).finally(() => { pendingResume = false; });
@@ -381,6 +382,7 @@
       retry = null;
       wanted = true;
       tuning = true;
+      started = false;
       showMute();
       wakeEQ();
       changed = performance.now();
@@ -420,7 +422,7 @@
 
     function start() {
       if (wanted && tuning) return;
-      if (wanted && !player.paused && retry === null) return wakeEQ();
+      if (wanted && !player.paused && retry === null) return wakeEQ(true);
       return tune(!!player.error || player.ended || retry !== null);
     }
 
@@ -441,7 +443,25 @@
       // The native HLS handler may already have cleared the error via load().
       if (player.error || !player.__ccSurroundReceiver?.failed) reconnect();
     });
-    listen(context, "statechange", wakeEQ);
+    // Restore the pre-rollback silent-start guard: play natively until Web Audio is running.
+    // MediaElementSource redirects the element's output; attaching while suspended is silent.
+    if (output) {
+      const syncVolume = () => {
+        if (!player._ccEqSource) player.volume = vol.value / 100;
+      };
+      const connectEQ = () => {
+        if (output.state !== "running" || player._ccEqSource) return;
+        if (window.CCEQRail?.attachTo(player)) {
+          window.CCEQEngine.setVolume(vol.value / 100);
+          player.volume = 1;
+        }
+      };
+      syncVolume();
+      listen(vol, "input", syncVolume);
+      listen(output, "statechange", connectEQ);
+      connectEQ();
+    }
+    listen(context, "statechange", () => wakeEQ());
     listen(document, "visibilitychange", check);
     listen(document, "resume", check);
     listen(window, "pageshow", check);
@@ -451,7 +471,19 @@
       else check();
     });
 
-    const controls = { play: () => { if (wanted) setMuted(false); else start(); }, pause: () => setMuted(true), stop: () => setMuted(true) };
+    function toggleMute() {
+      const blocked = player._ccEqSource && context &&
+        ["suspended", "interrupted"].includes(context.state);
+      if (blocked) {
+        wakeEQ(true);
+        setMuted(false);
+      } else if (!started) {
+        setMuted(false);
+      } else {
+        setMuted(!muted);
+      }
+    }
+    const controls = { play: () => { if (wanted) { wakeEQ(true); setMuted(false); } else start(); }, pause: () => setMuted(true), stop: () => setMuted(true) };
     function bind(activate) {
       if (!session) return;
       for (const [action, handler] of Object.entries(controls)) {
@@ -462,7 +494,7 @@
     return {
       start,
       pause: () => setMuted(true),
-      toggleMute: () => setMuted(!muted),
+      toggleMute,
       active: () => wanted,
       dispose() {
         events.abort();
@@ -489,15 +521,14 @@
         audio.setAttribute("data-cc-player", "1");
         window.CCPlayerAudio = audio;
         if (!cfg.surroundUrl) audio.dataset.ccStereoBoost = "1";
-        // The EQ graph owns listener volume when attached.
-        const attached = window.CCEQRail && window.CCEQRail.attachTo(audio);
         audio.preload = "none";
-        if (!attached) {
+        const output = window.CCEQEngine?.prepareOutput?.();
+        if (!output) {
           const player = audio;
           player.volume = vol.value / 100;
           vol.addEventListener("input", () => (player.volume = vol.value / 100));
         }
-        receiverControl = liveReceiver(audio, stationStreamUrl);
+        receiverControl = liveReceiver(audio, stationStreamUrl, output);
       }
       if (receiverControl.active() && !startOnly) receiverControl.toggleMute();
       else return receiverControl.start();

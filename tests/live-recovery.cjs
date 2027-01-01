@@ -136,3 +136,91 @@ assert.deepEqual(checkMode({stream:''}), ['stop','live:false','mode:aidj','brows
 assert.deepEqual(checkMode({playing:false}), ['stop','live:false','mode:aidj']);
 assert.deepEqual(checkMode({next:'straight'}), ['stop','live:false','mode:straight','live:true','straight']);
 console.log('PASS: normal AI DJ restores the DigitalOcean receiver, preserves mode controls, and never starts the browser DJ when the broadcast is configured');
+
+/* Regression: Android can allow native media while Web Audio stays suspended.
+   Do not attach the source until Web Audio actually runs. */
+async function silentStart(){
+  const device = Object.assign(new EventTarget(), {
+    state:'suspended', resumeCalls:0, resume(){this.resumeCalls++; return new Promise(()=>{});}
+  });
+  const player = Object.assign(new EventTarget(), {
+    paused:true, muted:false, volume:1, currentTime:0, readyState:4, plays:0,
+    async play(){this.plays++; this.paused=false; emit(this,'playing');},
+    pause(){this.paused=true;}
+  });
+  const vol = Object.assign(new EventTarget(),{value:80});
+  let attaches=0, eqVolume;
+  const w = Object.assign(new EventTarget(),{
+    CCEQRail:{attachTo(el){attaches++; el._ccEqSource={context:device}; return true;}},
+    CCEQEngine:{setVolume(v){eqVolume=v;}}
+  });
+  const c = vm.runInNewContext(body+';liveReceiver(player,"/stream",device)',{
+    player, device, vol, window:w, document:new EventTarget(), navigator:{onLine:true},
+    AbortController, Event, queueMicrotask, performance:{now:()=>0},
+    setLive(){}, say(){}, setInterval:()=>1, clearInterval(){}, setTimeout:()=>1, clearTimeout(){}
+  });
+  c.start();
+  await settle();
+  assert.equal(player.plays,1);
+  assert.equal(attaches,0,'Do not route to a suspended AudioContext');
+  assert.equal(player.volume,0.8,'native audio should retain listener volume');
+  assert.equal(player.paused,false);
+  vol.value=50;
+  emit(vol,'input');
+  assert.equal(player.volume,0.5);
+  device.state='running';
+  emit(device,'statechange');
+  assert.equal(attaches,1,'attach to the same player after context runs');
+  assert.equal(player.volume,1);
+  assert.equal(eqVolume,0.5);
+  assert.equal(player.plays,1,'no second transport start');
+  c.toggleMute();
+  assert.equal(player.muted,true);
+  assert.equal(player.paused,false);
+  c.toggleMute();
+  assert.equal(player.muted,false);
+  device.state='suspended';
+  emit(device,'statechange');
+  const calls=device.resumeCalls;
+  c.toggleMute();
+  assert.equal(device.resumeCalls,calls+1,'listener tap retries pending EQ resume');
+  assert.equal(player.muted,false,'a silent context must not turn into muted audio');
+  c.dispose();
+  console.log('PASS: native output while suspended, one-player EQ handoff, preserved listener mute and resume');
+}
+silentStart().catch(e=>{console.error(e);process.exitCode=1;});
+
+
+/* Entry uses the same live Audio object. Catch the actual eager attachment,
+   not just a timing error in the controller. */
+async function entryWithLockedEQ(){
+  const device=Object.assign(new EventTarget(),{state:'suspended',resume(){return new Promise(()=>{});}});
+  const vol=Object.assign(new EventTarget(),{value:80});
+  let attached=0, player;
+  class Audio extends EventTarget {
+    constructor(){super();player=this;this.paused=true;this.volume=1;this.readyState=4;this.currentTime=0;this.dataset={};}
+    setAttribute(){}
+    async play(){this.paused=false;emit(this,'playing');}
+    pause(){this.paused=true;}
+  }
+  const w=Object.assign(new EventTarget(),{
+    CCEQEngine:{prepareOutput(){return device;},setVolume(){}},
+    CCEQRail:{attachTo(el){attached++;el._ccEqSource={context:device};return true;}}
+  });
+  const entry=app.slice(app.indexOf('  function liveReceiver'),app.indexOf('  function startRadio'));
+  const c={Audio, window:w, document:new EventTarget(), navigator:{onLine:true}, vol,
+    AbortController, Event, queueMicrotask, performance:{now:()=>0},
+    audio:null, receiverControl:null, stationStreamUrl:'/stream', cfg:{}, setLive(){}, say(){},
+    setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){}};
+  await vm.runInNewContext(entry+';toggleRadio(true)',c);
+  assert.equal(player.paused,false);
+  assert.equal(attached,0,'ENTER must not bind the only player to a locked audio context');
+  assert.equal(player._ccEqSource,undefined);
+  device.state='running';
+  emit(device,'statechange');
+  assert.equal(attached,1);
+  assert.equal(w.CCPlayerAudio,player);
+  c.receiverControl.dispose();
+  console.log('PASS: ENTER keeps the DigitalOcean player audible before EQ unlock');
+}
+entryWithLockedEQ().catch(e=>{console.error(e);process.exitCode=1;});

@@ -44,7 +44,7 @@
     audio.addEventListener("pause", function () { setLiveLabel(false); });
     audio.addEventListener("ended", function () { setLiveLabel(false); });
     audio.addEventListener("error", function () { setLiveLabel(false); });
-    if (!audio.paused) setLiveLabel(true);
+    if (!audio.paused && audio.readyState >= 3 && audio.currentTime > 0) setLiveLabel(true);
   }
 
   function attachCurrent() {

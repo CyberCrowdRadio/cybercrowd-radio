@@ -97,6 +97,15 @@ window.CCEQEngine = (function () {
     masterGain.connect(ctx.destination);
   }
 
+  // Unlock output on the listener gesture before routing media into Web Audio.
+  function prepareOutput() {
+    try {
+      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state !== 'running') ctx.resume().catch(function () {});
+      return ctx;
+    } catch (_) { return null; }
+  }
+
   function attach(audioEl) {
     if (!audioEl) return false;
     if (element === audioEl && source) return true;
@@ -254,6 +263,7 @@ window.CCEQEngine = (function () {
       return analyser;
     },
     audioContext: audioContext,
+    prepareOutput: prepareOutput,
     playOverlay: playOverlay,
     attach: attach,
     setBand: setBand,
