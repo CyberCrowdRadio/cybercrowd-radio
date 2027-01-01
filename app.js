@@ -281,7 +281,7 @@
 
   // Keep one audio element and EQ graph across retries. Visibility is never
   // permission to start playback. Only a listener action sets wanted.
-  function liveReceiver(player, url, output = null) {
+  function liveReceiver(player, url, output = null, onSilentOutput = null) {
     const context = player._ccEqSource?.context || output;
     const session = navigator.mediaSession;
     const events = new AbortController();
@@ -290,6 +290,7 @@
     let wanted = false, generation = 0, retry = null, watch = null;
     let delay = 1000, position = 0, changed = 0, pendingResume = false;
     let tuning = false, muted = false, started = false;
+    let zeroSince = null, meter = null, samples = null, outputBroken = false;
 
     function showMute() {
       // After ENTER, the button controls listener volume, never the transport.
@@ -306,6 +307,7 @@
 
     function setMuted(value) {
       muted = !!value;
+      zeroSince = null;
       player.muted = muted;
       showMute();
     }
@@ -362,6 +364,38 @@
       delay = Math.min(delay * 2, 30000);
     }
 
+    // A progressing transport is not proof that Web Audio is producing sound.
+    // Never switch for normal mute, zero volume, a stopped clock, or brief silence.
+    function checkOutput() {
+      if (!onSilentOutput || !player._ccEqSource || !started || muted ||
+          player.muted || Number(vol.value) <= 0) {
+        zeroSince = null;
+        return false;
+      }
+      let silent = outputBroken || ["suspended", "interrupted", "closed"].includes(context?.state);
+      if (!silent) {
+        try {
+          if (!meter) {
+            meter = window.CCEQEngine?.outputMeter?.();
+            if (meter) samples = new Float32Array(meter.fftSize);
+          }
+          if (!meter) silent = true;
+          else {
+            meter.getFloatTimeDomainData(samples);
+            silent = !samples.some(v => Math.abs(v) > 0.000001);
+          }
+        } catch (_) { silent = true; }
+      }
+      if (!silent) { zeroSince = null; return false; }
+      const now = performance.now();
+      if (zeroSince === null) zeroSince = now;
+      if (!outputBroken && now - zeroSince < 10000) return false;
+      const recover = onSilentOutput;
+      onSilentOutput = null; // once, on this receiver only
+      recover(player);
+      return true;
+    }
+
     function check() {
       if (!wanted || retry !== null || navigator.onLine === false) return;
       if (player.error || player.ended) return reconnect();
@@ -371,6 +405,7 @@
         position = player.currentTime;
         changed = performance.now();
         delay = 1000;
+        if (checkOutput()) return;
       } else if (performance.now() - changed >= 20000) {
         reconnect();
       }
@@ -383,6 +418,7 @@
       wanted = true;
       tuning = true;
       started = false;
+      zeroSince = null;
       showMute();
       wakeEQ();
       changed = performance.now();
@@ -440,6 +476,12 @@
     });
     listen(player, "ended", reconnect);
     listen(player, "error", () => {
+      if (wanted && onSilentOutput && player.error?.code === 4 && !cfg.surroundUrl) {
+        const recover = onSilentOutput;
+        onSilentOutput = null;
+        recover(player);
+        return;
+      }
       // The native HLS handler may already have cleared the error via load().
       if (player.error || !player.__ccSurroundReceiver?.failed) reconnect();
     });
@@ -454,6 +496,8 @@
         if (window.CCEQRail?.attachTo(player)) {
           window.CCEQEngine.setVolume(vol.value / 100);
           player.volume = 1;
+        } else if (player._ccEqSource) {
+          outputBroken = true; // Web Audio took over but failed to build a route.
         }
       };
       syncVolume();
@@ -498,12 +542,37 @@
       active: () => wanted,
       dispose() {
         events.abort();
+        if (meter) { try { meter.disconnect(); } catch (_) {} }
         bind(false);
         stop();
         player.__ccSurroundReceiver?.dispose();
         if (window.CCPlayerAudio === player) window.CCPlayerAudio = null;
       }
     };
+  }
+
+  // A MediaElementSource cannot return its element to native output.
+  // If that graph is silent, retire it BEFORE joining the same live mount
+  // on a single native element. No second playlist, no server change.
+  function recoverNativeOutput(previous) {
+    if (audio !== previous || !receiverControl?.active()) return;
+    receiverControl.dispose();
+    try { previous.removeAttribute("src"); previous.load(); } catch (_) {}
+    try { window.CCEQRail?.disconnect(); } catch (_) {}
+    const player = new Audio();
+    player.src = stationStreamUrl;
+    player.setAttribute("data-cc-player", "1");
+    player.preload = "none";
+    player.volume = vol.value / 100;
+    audio = player;
+    window.CCPlayerAudio = player;
+    vol.addEventListener("input", () => {
+      if (audio === player) player.volume = vol.value / 100;
+    });
+    document.dispatchEvent(new Event("cc-station-source-change"));
+    say("Reconnecting directly to live audio; EQ is temporarily bypassed.");
+    receiverControl = liveReceiver(player, stationStreamUrl);
+    return receiverControl.start();
   }
 
   async function toggleRadio(startOnly = false) {
@@ -528,7 +597,7 @@
           player.volume = vol.value / 100;
           vol.addEventListener("input", () => (player.volume = vol.value / 100));
         }
-        receiverControl = liveReceiver(audio, stationStreamUrl, output);
+        receiverControl = liveReceiver(audio, stationStreamUrl, output, recoverNativeOutput);
       }
       if (receiverControl.active() && !startOnly) receiverControl.toggleMute();
       else return receiverControl.start();

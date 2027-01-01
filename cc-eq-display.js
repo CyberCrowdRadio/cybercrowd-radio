@@ -63,6 +63,7 @@ window.CCEQDisplay = (function () {
   var peakEl = null;
   var songEl = null;
   var analyser = null;
+  var analyserSource = null;
   var data = null;
   var timeData = null;
   var levels = [];
@@ -100,17 +101,22 @@ window.CCEQDisplay = (function () {
 
   function tryConnect() {
     var audio = findAudio();
-    var source = null;
-    if (!audio || !audio._ccEqSource) return false;
-    if (analyser) return true;
+    var source = audio && audio._ccEqSource;
+    if (analyser && source === analyserSource) return true;
+    if (analyser && analyserSource) {
+      try { analyserSource.disconnect(analyser); } catch (_) {}
+    }
+    analyser = null;
+    analyserSource = null;
+    if (!source) return false;
     try {
-      source = audio._ccEqSource;
       analyser = source.context.createAnalyser();
       analyser.fftSize = 4096;
       analyser.smoothingTimeConstant = 0.52;
       analyser.minDecibels = -90;
       analyser.maxDecibels = 0;
       source.connect(analyser);
+      analyserSource = source;
       data = new Float32Array(analyser.frequencyBinCount);
       timeData = new Float32Array(analyser.fftSize);
       levels = new Array(TOTAL).fill(0);
@@ -176,7 +182,7 @@ window.CCEQDisplay = (function () {
     ctx2d.strokeStyle = GOLD_DARK;
     ctx2d.lineWidth = 1;
     ctx2d.beginPath(); ctx2d.moveTo(left, bottom); ctx2d.lineTo(width - 6, bottom); ctx2d.stroke();
-    if (!analyser) {
+    if (!tryConnect()) {
       if (peakEl) peakEl.textContent = "--";
       return;
     }

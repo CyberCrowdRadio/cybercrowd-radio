@@ -224,3 +224,74 @@ async function entryWithLockedEQ(){
   console.log('PASS: ENTER keeps the DigitalOcean player audible before EQ unlock');
 }
 entryWithLockedEQ().catch(e=>{console.error(e);process.exitCode=1;});
+
+/* A connected but silent EQ is not success. Native recovery is one-way and
+   must not happen for actual music, listener mute, or a short quiet break. */
+async function checkSilentRecovery(){
+  const device=Object.assign(new EventTarget(),{state:'running'});
+  const player=Object.assign(new EventTarget(),{
+    paused:true, muted:false, currentTime:0, readyState:4,
+    _ccEqSource:{context:device}, async play(){this.paused=false;emit(this,'playing');},
+    pause(){this.paused=true;}
+  });
+  const vol=Object.assign(new EventTarget(),{value:80});
+  let clock=0, tick, recovered=0, sample=0.15;
+  const w=Object.assign(new EventTarget(),{CCEQEngine:{outputMeter:()=>({
+    fftSize:32,getFloatTimeDomainData(arr){arr.fill(sample);},disconnect(){}
+  })}});
+  const c=vm.runInNewContext(body+';liveReceiver(player,"/stream",null,recover)',{
+    player,window:w,document:new EventTarget(),navigator:{onLine:true},vol,recover:()=>recovered++,
+    AbortController,Event,queueMicrotask,performance:{now:()=>clock},
+    setLive(){},say(){},setInterval:f=>{tick=f;return 1;},clearInterval(){},
+    setTimeout:()=>1,clearTimeout(){}
+  });
+  c.start();await settle();
+  function step(){clock+=5000;player.currentTime+=5;tick();}
+  step();step();step();assert.equal(recovered,0);
+  sample=0;c.toggleMute();step();step();step();assert.equal(recovered,0);
+  c.toggleMute();step();step();assert.equal(recovered,0);
+  sample=0.01;step();assert.equal(recovered,0);
+  sample=0;vol.value=0;step();step();step();assert.equal(recovered,0);
+  vol.value=80;step();step();assert.equal(recovered,0);
+  step();assert.equal(recovered,1,'replace only a sustained silent audio graph');
+  step();step();assert.equal(recovered,1,'one recovery only');
+  c.dispose();
+  console.log('PASS: sustained digital silence triggers one native recovery; music, mute, and quiet gaps do not');
+}
+checkSilentRecovery().catch(e=>{console.error(e);process.exitCode=1;});
+async function nativeHandoff(){
+  const device=Object.assign(new EventTarget(),{state:'running'});
+  const vol=Object.assign(new EventTarget(),{value:80});
+  let clock=0, tick, players=[], meterValue=0;
+  class Audio extends EventTarget{
+    constructor(){super();players.push(this);this.paused=true;this.muted=false;this.currentTime=0;this.readyState=4;this.dataset={};this.volume=1;this.crossOrigin=null;}
+    setAttribute(){}
+    removeAttribute(n){if(n==='src')this.src='';}
+    load(){}
+    async play(){assert.equal(players.filter(p=>!p.paused&&p!==this).length,0,'no overlap');this.paused=false;emit(this,'playing');}
+    pause(){this.paused=true;}
+  }
+  const w=Object.assign(new EventTarget(),{
+    CCEQEngine:{prepareOutput:()=>device,setVolume(){},outputMeter:()=>({fftSize:32,getFloatTimeDomainData(a){a.fill(meterValue);},disconnect(){}})},
+    CCEQRail:{attachTo(el){el._ccEqSource={context:device};return true;},disconnect(){}}
+  });
+  const entry=app.slice(app.indexOf('  function liveReceiver'),app.indexOf('  function startRadio'));
+  const c={Audio,window:w,document:new EventTarget(),navigator:{onLine:true},vol,AbortController,Event,queueMicrotask,
+    performance:{now:()=>clock},audio:null,receiverControl:null,stationStreamUrl:'https://stream.cybercrowdradio.com/stream',
+    cfg:{},setLive(){},say(){},setInterval:f=>{tick=f;return 1;},clearInterval(){},setTimeout:()=>1,clearTimeout(){}};
+  await vm.runInNewContext(entry+';toggleRadio(true)',c);
+  const first=players[0];assert.equal(first.crossOrigin,'anonymous');assert.ok(first._ccEqSource);
+  for(let i=0;i<3;i++){clock+=5000;first.currentTime+=5;tick();}
+  await settle();
+  assert.equal(players.length,2,'silent graph is replaced with a native listener');
+  const native=players[1];assert.equal(first.paused,true);assert.equal(first.src,'');
+  assert.equal(native.crossOrigin,null,'a native listener does not require Web Audio CORS');
+  assert.equal(native.src,'https://stream.cybercrowdradio.com/stream');
+  assert.equal(native._ccEqSource,undefined);assert.equal(native.paused,false);
+  assert.equal(w.CCPlayerAudio,native);assert.equal(native.volume,0.8);
+  c.receiverControl.toggleMute();assert.equal(native.muted,true);assert.equal(native.paused,false);
+  c.receiverControl.toggleMute();assert.equal(native.muted,false);assert.equal(native.paused,false);
+  c.receiverControl.dispose();
+  console.log('PASS: single native DigitalOcean player replaces the silent graph and keeps mute-only control');
+}
+nativeHandoff().catch(e=>{console.error(e);process.exitCode=1;});

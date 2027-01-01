@@ -40,10 +40,10 @@
   function attach(audio) {
     if (!audio || audio.__ccPlayLive) return;
     audio.__ccPlayLive = true;
-    audio.addEventListener("playing", function () { setLiveLabel(true); });
-    audio.addEventListener("pause", function () { setLiveLabel(false); });
-    audio.addEventListener("ended", function () { setLiveLabel(false); });
-    audio.addEventListener("error", function () { setLiveLabel(false); });
+    audio.addEventListener("playing", function () { if (window.CCPlayerAudio === audio) setLiveLabel(true); });
+    audio.addEventListener("pause", function () { if (window.CCPlayerAudio === audio) setLiveLabel(false); });
+    audio.addEventListener("ended", function () { if (window.CCPlayerAudio === audio) setLiveLabel(false); });
+    audio.addEventListener("error", function () { if (window.CCPlayerAudio === audio) setLiveLabel(false); });
     if (!audio.paused && audio.readyState >= 3 && audio.currentTime > 0) setLiveLabel(true);
   }
 
