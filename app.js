@@ -289,14 +289,36 @@
       target?.addEventListener(event, fn, { signal: events.signal });
     let wanted = false, generation = 0, retry = null, watch = null;
     let delay = 1000, position = 0, changed = 0, pendingResume = false;
+    let tuning = false, muted = false;
+
+    function showMute() {
+      // After ENTER, the button controls listener volume, never the transport.
+      if (!wanted) return;
+      if (typeof iconPlay !== 'undefined') iconPlay.style.display = 'none';
+      if (typeof iconPause !== 'undefined') iconPause.style.display = '';
+      if (typeof playBtn !== 'undefined') playBtn.setAttribute('aria-label', muted ? 'Unmute live stream' : 'Mute live stream');
+      const label = document.getElementById?.('iconMute');
+      if (label) {
+        label.style.display = '';
+        label.textContent = muted ? 'UNMUTE' : 'MUTE';
+      }
+    }
+
+    function setMuted(value) {
+      muted = !!value;
+      player.muted = muted;
+      showMute();
+    }
 
     function display(on) {
       setLive(on);
       if (session) session.playbackState = on ? "playing" : "paused";
+      showMute();
     }
 
-    function pause() {
+    function stop() {
       wanted = false;
+      tuning = false;
       generation++;
       clearTimeout(retry);
       retry = null;
@@ -304,6 +326,7 @@
       watch = null;
       delay = 1000;
       player.pause();
+      setMuted(false);
       display(false);
     }
 
@@ -317,16 +340,17 @@
     function reconnect() {
       if (!wanted || retry !== null) return;
       generation++;
+      tuning = false;
       display(false);
       // The station label script also handles errors. Update after its event handlers.
       queueMicrotask(() => {
         if (!wanted || retry === null) return;
         streamState.textContent = "RECONNECTING";
-        playBtn.setAttribute("aria-label", "Cancel reconnection");
+        showMute();
       });
       retry = setTimeout(() => {
         if (!wanted || navigator.onLine === false) return;
-        if (!player.error && !player.ended && !player.paused && player.currentTime !== position) {
+        if (!player.error && !player.ended && !player.paused && player.readyState >= 2 && player.currentTime !== position) {
           retry = null;
           display(true);
           check();
@@ -340,9 +364,9 @@
     function check() {
       if (!wanted || retry !== null || navigator.onLine === false) return;
       if (player.error || player.ended) return reconnect();
-      if (player.paused) return pause();
+      if (player.paused && !tuning) return reconnect();
       wakeEQ();
-      if (player.currentTime !== position) {
+      if (!player.paused && player.readyState >= 2 && player.currentTime !== position) {
         position = player.currentTime;
         changed = performance.now();
         delay = 1000;
@@ -356,6 +380,8 @@
       clearTimeout(retry);
       retry = null;
       wanted = true;
+      tuning = true;
+      showMute();
       wakeEQ();
       changed = performance.now();
       position = player.currentTime;
@@ -372,10 +398,12 @@
         await player.play();
       } catch (err) {
         if (attempt !== generation || !wanted) return;
-        if (err.name === "NotAllowedError" || err.name === "AbortError") {
-          pause();
-          if (err.name === "NotAllowedError") say("Tap Play to resume the station.");
+        if (err.name === "NotAllowedError") {
+          stop();
+          say("Tap Play to resume the station.");
         } else reconnect();
+      } finally {
+        if (attempt === generation) tuning = false;
       }
     }
 
@@ -391,6 +419,7 @@
     coordinateFallback();
 
     function start() {
+      if (wanted && tuning) return;
       if (wanted && !player.paused && retry === null) return wakeEQ();
       return tune(!!player.error || player.ended || retry !== null);
     }
@@ -405,7 +434,7 @@
     });
     listen(player, "pause", () => {
       // End of stream queues a pause event before ended.
-      if (wanted && player.paused && !player.ended && !player.error) pause();
+      if (wanted && !tuning && player.paused && !player.ended && !player.error) reconnect();
     });
     listen(player, "ended", reconnect);
     listen(player, "error", () => {
@@ -422,7 +451,7 @@
       else check();
     });
 
-    const controls = { play: start, pause, stop: pause };
+    const controls = { play: () => { if (wanted) setMuted(false); else start(); }, pause: () => setMuted(true), stop: () => setMuted(true) };
     function bind(activate) {
       if (!session) return;
       for (const [action, handler] of Object.entries(controls)) {
@@ -431,12 +460,14 @@
     }
     bind(true);
     return {
-      start, pause,
+      start,
+      pause: () => setMuted(true),
+      toggleMute: () => setMuted(!muted),
       active: () => wanted,
       dispose() {
         events.abort();
         bind(false);
-        pause();
+        stop();
         player.__ccSurroundReceiver?.dispose();
         if (window.CCPlayerAudio === player) window.CCPlayerAudio = null;
       }
@@ -468,7 +499,7 @@
         }
         receiverControl = liveReceiver(audio, stationStreamUrl);
       }
-      if (receiverControl.active() && !startOnly) receiverControl.pause();
+      if (receiverControl.active() && !startOnly) receiverControl.toggleMute();
       else return receiverControl.start();
     } catch (_) {
       setLive(false);
@@ -545,6 +576,8 @@
     }
   }
   function switchMode(mode) {
+    // Reselecting the live DJ must not destroy the live DigitalOcean receiver.
+    if (mode === "aidj" && bcastMode === mode && stationStreamUrl && receiverControl?.active()) return;
     const wasPlaying = playing;
     stopAllModes();
     setLive(false);

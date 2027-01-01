@@ -19,11 +19,11 @@
     if (iconPlay) iconPlay.style.display = on ? "none" : "";
     if (iconMute) {
       iconMute.style.display = on ? "" : "none";
-      if (on) iconMute.textContent = "MUTE";
+      if (on) iconMute.textContent = window.CCPlayerAudio?.muted ? "UNMUTE" : "MUTE";
     }
     if (iconPause) iconPause.style.display = on ? "" : "none";
     if (playBtn) {
-      playBtn.setAttribute("aria-label", on ? "Pause live stream" : "Play live stream");
+      playBtn.setAttribute("aria-label", on ? (window.CCPlayerAudio?.muted ? "Unmute live stream" : "Mute live stream") : "Play live stream");
     }
     if (onairPill) onairPill.classList.toggle("live", on);
     if (onairText) onairText.textContent = on ? "ON AIR" : "STANDBY";
