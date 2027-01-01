@@ -2,7 +2,8 @@
  * James: "I want to see 2 people listening now or 55,000000"
  *
  * Each listener's app writes presence/{uid} with a timestamp.
- * We count active entries for the live "X listening now" number.
+ * We count active signed-in stage names once; anonymous connections separately.
+ * Only a listener-started receiver that actually begins playing registers.
  * Presence auto-cleans on disconnect via onDisconnect().remove().
  *
  * REQUIRES: Firebase Realtime Database. Config in window.STATION_CONFIG.firebaseConfig.
@@ -14,6 +15,7 @@
 
 (function () {
   "use strict";
+  if (window.CCPresence) return;
 
   var db = null;
   var presenceRef = null;
@@ -21,6 +23,10 @@
   var countEl = null;
   var initialized = false;
   var uid = null;
+  var listening = false;
+  var listenerIntent = false;
+  var observedAudio = null;
+  var lastPresence = Object.create(null);
 
   // Presence keys identify this page connection, never the member's stage name.
   // A fresh key per load prevents one tab's disconnect from removing another.
@@ -43,6 +49,36 @@
     if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
     if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
     return '' + n;
+  }
+
+  // Shared identity aggregation for both the counter and the welcome roster.
+  // Stage names are the existing public, unique account labels. Connection
+  // IDs remain independent so closing one tab cannot delete another.
+  function activeListeners(data, now) {
+    now = typeof now === 'number' ? now : Date.now();
+    var cutoff = now - 90000;
+    var unique = Object.create(null);
+    if (data && typeof data === 'object') {
+      Object.keys(data).forEach(function(key) {
+        var val = data[key];
+        if (!val || typeof val !== 'object') return;
+        var t = Number(val.t);
+        if (!Number.isFinite(t) || t <= cutoff || t > now + 30000) return;
+        var name = typeof val.stageName === 'string' ? val.stageName.trim() : '';
+        var verified = val.v === 2 && val.hasAccount === 1 && !!name &&
+          name.toLowerCase() !== 'guest';
+        var group = verified ? 'account:' + name.toLowerCase() : 'guest:' + key;
+        var existing = unique[group];
+        if (!existing || t > existing.t) {
+          unique[group] = {key: group, name: verified ? name : 'Guest', verified: verified, t: t};
+        }
+      });
+    }
+    return Object.keys(unique).map(function(key) { return unique[key]; });
+  }
+
+  function refreshCount() {
+    updateDisplay(activeListeners(lastPresence).length);
   }
 
   function updateDisplay(count) {
@@ -73,7 +109,7 @@
   var generation = 0;
 
   function publish() {
-    if (active && connected && registered) {
+    if (listening && active && connected && registered) {
       myRef.set(identityMetadata()).catch(function () {
         console.warn('[CCPresence] Heartbeat failed');
       });
@@ -83,7 +119,7 @@
   function registerConnection() {
     var attempt = ++generation;
     registered = false;
-    if (!active || !connected) return;
+    if (!listening || !active || !connected || !myRef) return;
     myRef.onDisconnect().remove().then(function () {
       if (attempt !== generation) return;
       registered = true;
@@ -91,6 +127,34 @@
     }).catch(function () {
       console.warn('[CCPresence] Could not register disconnect cleanup');
     });
+  }
+
+  // Observe the existing receiver only. No Audio construction, play() calls,
+  // mode changes or authentication are performed by presence.
+  function startListening() {
+    if (listening || !listenerIntent || !active) return;
+    listening = true;
+    if (initialized) registerConnection();
+    else init();
+  }
+
+  function observeReceiver() {
+    if (!listenerIntent || !active || listening) return;
+    var player = window.CCPlayerAudio;
+    if (!player) return;
+    if (player !== observedAudio) {
+      observedAudio = player;
+      player.addEventListener('playing', function() {
+        if (window.CCPlayerAudio === player) startListening();
+      });
+    }
+    if (!player.paused && !player.ended && player.readyState >= 2) startListening();
+  }
+
+  function listenerStartIntent() {
+    listenerIntent = true;
+    init();
+    observeReceiver();
   }
 
   function init() {
@@ -131,7 +195,7 @@
     window.addEventListener('pagehide', function () {
       active = false;
       registerConnection();
-      if (connected) myRef.remove().catch(function () {
+      if (connected && listening) myRef.remove().catch(function () {
         // The server-side disconnect handler also covers a closing page.
       });
     });
@@ -141,26 +205,35 @@
       registerConnection();
     });
     setInterval(function () {
+      refreshCount();
+      if (!listening) return;
       if (registered) publish();
       else if (active && connected) registerConnection();
     }, 30000);
 
-    // Listen for count changes
+    // Read-only listener count is available before ENTER; no presence is
+    // written until successful playback after a human start action.
     presenceRef.on('value', function (snap) {
-      var count = 0;
-      var cutoff = Date.now() - 90000; // 90s stale threshold
-      snap.forEach(function (child) {
-        var val = child.val();
-        if (val && val.t && val.t > cutoff) count++;
-      });
-      updateDisplay(count);
+      lastPresence = snap.val() || Object.create(null);
+      refreshCount();
     });
 
     initialized = true;
     console.log('[CCPresence] Listening as ' + uid);
   }
 
-  // Auto-init on DOM ready
+  // The landing page dispatches this event only after the ENTER click.
+  document.addEventListener('cc-station-entered', listenerStartIntent);
+  // A direct station visitor can start the existing player explicitly.
+  document.addEventListener('click', function(event) {
+    if (event.target && event.target.closest && event.target.closest('#playBtn')) {
+      listenerStartIntent();
+    }
+  });
+  // Handle an asynchronously attached receiver without creating one.
+  document.addEventListener('cc-station-source-change', observeReceiver);
+  
+  // Auto-init the read-only count on DOM ready.
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {
@@ -170,6 +243,7 @@
 
   window.CCPresence = {
     init: init,
-    getUid: getUid
+    getUid: getUid,
+    activeListeners: activeListeners
   };
 })();
