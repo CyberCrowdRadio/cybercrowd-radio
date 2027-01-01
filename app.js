@@ -584,7 +584,10 @@
     setModeButtons(mode);
     if (!wasPlaying) return;
     // Restart in the new mode.
-    if (mode === "aidj" && window.CCRadioDJ) {
+    if (mode === "aidj" && stationStreamUrl) {
+      // The DigitalOcean broadcast is authoritative; never start a second browser DJ.
+      startRadio();
+    } else if (mode === "aidj" && window.CCRadioDJ) {
       window.CCRadioDJ.start(nowPlaying);
       setLive(true);
     } else if (mode === "straight") {

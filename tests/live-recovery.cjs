@@ -112,3 +112,27 @@ async function main(){
   console.log('PASS: eight-hour simulated stream, user mute, stall, EOF, offline, unexpected pause, AbortError, rejoin, disposal');
 }
 main().catch(e=>{ console.error(e); process.exitCode=1; });
+
+/* The normal AI DJ button must restore the DigitalOcean receiver, not
+   start the old independent browser DJ alongside the live broadcast. */
+const switchBody = app.slice(app.indexOf('  function switchMode(mode)'), app.indexOf('  if (modeAIDJ) modeAIDJ.addEventListener'));
+function checkMode({previous='straight', stream='/stream', active=false, playing=true, localDJ=true, next='aidj'}) {
+  const calls = [];
+  const ctx = {
+    bcastMode: previous, stationStreamUrl: stream, receiverControl:{active:()=>active},
+    playing, stopAllModes:()=>calls.push('stop'),
+    setLive:v=>calls.push('live:'+v), setModeButtons:v=>calls.push('mode:'+v),
+    startRadio:()=>calls.push('server'),
+    window:localDJ?{CCRadioDJ:{start:()=>calls.push('browser')}}:{},
+    nowPlaying:{}, playStraight:()=>calls.push('straight')
+  };
+  vm.runInNewContext(switchBody+';switchMode('+JSON.stringify(next)+')',ctx);
+  return calls;
+}
+assert.deepEqual(checkMode({}), ['stop','live:false','mode:aidj','server']);
+assert.deepEqual(checkMode({previous:'live',localDJ:false}), ['stop','live:false','mode:aidj','server']);
+assert.deepEqual(checkMode({previous:'aidj',active:true}), []);
+assert.deepEqual(checkMode({stream:''}), ['stop','live:false','mode:aidj','browser','live:true']);
+assert.deepEqual(checkMode({playing:false}), ['stop','live:false','mode:aidj']);
+assert.deepEqual(checkMode({next:'straight'}), ['stop','live:false','mode:straight','live:true','straight']);
+console.log('PASS: normal AI DJ restores the DigitalOcean receiver, preserves mode controls, and never starts the browser DJ when the broadcast is configured');
