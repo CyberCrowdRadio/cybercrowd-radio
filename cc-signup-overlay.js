@@ -448,19 +448,21 @@
           /stage name/i.test(why) ? 'overlayHandle' : undefined);
         return;
       }
-      // Enrollment does not sign the listener in. Require the human's next action.
+      // The verified listener explicitly submitted matching passwords.
+      // Complete entry using that same submission; no second password prompt.
       if (els.signinEmail) els.signinEmail.value = email;
-      if (els.signinStatus) {
-        els.signinStatus.style.color = '#8bc34a';
-        els.signinStatus.textContent = 'Your account is created. Sign in to use it.';
+      els.signinPassword.value = pw;
+      try {
+        await doSignin();
+      } finally {
+        pwInput.value = '';
+        confirmInput.value = '';
+        els.signinPassword.value = '';
+        creating = false;
+        createBtn.disabled = false;
+        createBtn.textContent = 'Finish & listen';
+        if (!hasSession()) showStep('signin');
       }
-      pwInput.value = '';
-      confirmInput.value = '';
-      els.signinPassword.value = '';
-      creating = false;
-      createBtn.disabled = false;
-      createBtn.textContent = 'Finish & listen';
-      showStep('signin');
     });
 
     // Sign in — the authority judges the password and hands back the
