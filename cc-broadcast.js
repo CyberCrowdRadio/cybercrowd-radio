@@ -114,6 +114,11 @@
   }
 
   function start() {
+    // The station receiver owns playback, even while paused or reconnecting.
+    // Keep setNowPlaying available without starting a second listener.
+    if (typeof window.CCStartRadio === 'function' &&
+        (window.STATION_CONFIG?.streamUrl || '').trim()) return;
+
     var d = getDb();
     if (!d) {
       // Firebase not ready yet — retry
