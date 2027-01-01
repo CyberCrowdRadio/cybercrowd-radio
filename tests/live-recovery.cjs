@@ -5,6 +5,8 @@ const vm = require('node:vm');
 const app = fs.readFileSync(__dirname + '/../app.js', 'utf8');
 const body = app.slice(app.indexOf('  function liveReceiver'), app.indexOf('  async function toggleRadio'));
 const window = new EventTarget(), document = new EventTarget(), actions = {};
+const entryResume = {hidden:false};
+document.getElementById = id => id === "entryResume" ? entryResume : null;
 const navigator = { onLine: true, mediaSession: { setActionHandler(k,v){ actions[k]=v; } } };
 let now = 0, watch, timer, loads = 0, plays = 0, resumes = 0, live, nextError;
 const context = Object.assign(new EventTarget(), {
@@ -104,6 +106,17 @@ async function main(){
   assert.equal(controller.active(),true);
   actions.play();
   assert.equal(p.muted,false);
+  assert.equal(entryResume.hidden,true);
+  p.pause();
+  nextError='NotAllowedError';
+  timer();
+  await settle();
+  assert.equal(controller.active(),false);
+  assert.equal(entryResume.hidden,false,'refused playback leaves a listener action on the email curtain');
+  controller.start();
+  await settle();
+  assert.equal(p.paused,false);
+  assert.equal(entryResume.hidden,true,'successful playback hides recovery control');
   controller.dispose();
   assert.equal(actions.play,null);
   assert.equal(watch,null);

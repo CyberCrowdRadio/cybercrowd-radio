@@ -315,6 +315,8 @@
     function display(on) {
       started = on;
       setLive(on);
+      const entryResume = document.getElementById?.("entryResume");
+      if (entryResume) entryResume.hidden = on;
       if (session) session.playbackState = on ? "playing" : "paused";
       showMute();
     }
@@ -614,6 +616,11 @@
   // ENTER is a start command, never a pause command. Keep the same audio across sign-in.
   window.CCToggleRadio = startRadio;
   window.CCStartRadio = startRadio;
+  // The email curtain must never strand a listener when a browser requires
+  // a fresh gesture after a reload or denied play request.
+  document.addEventListener("click", event => {
+    if (event.target?.id === "entryResume") startRadio();
+  });
 
   /* ============================================================
      3 BROADCAST MODES — switch on the fly
