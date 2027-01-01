@@ -4,22 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sign In — Cybercrowd Radio</title>
-<script>
-// Use the existing station curtain as the single sign-in path. Preserve
-// the established deep links without allowing browser-token auto-entry.
-(function () {
-  var params = new URLSearchParams(location.search);
-  var dest = params.get('return');
-  var target = new URL('/station', location.origin);
-  target.searchParams.set('signin', '1');
-  if (dest === 'posts') target.searchParams.set('return',
-    '/channels?compose=' + (params.get('kind') === 'live' ? 'live' : '1') + '#sourcePosts');
-  else if (dest === 'uidl') target.searchParams.set('return',
-    '/uidl.html' + (['#projects','#identity','#socials','#resume'].includes(location.hash) ? location.hash : ''));
-  else if (dest === 'palm') target.searchParams.set('return', '/palm.html');
-  location.replace(target.href);
-})();
-</script>
 <style>
   body { background: #0a0a0a; color: #e9c979; font-family: Georgia, serif; margin: 0; padding: 40px 20px; text-align: center; }
   h1 { font-size: 2.5rem; margin-bottom: 10px; letter-spacing: 0.05em; }
@@ -58,10 +42,7 @@ document.getElementById('signinForm').addEventListener('submit', async function(
   if (btn) { btn.disabled = true; btn.textContent = 'Signing in...'; }
   var res = null;
   try {
-    res = await fetch('/api/station-access', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({email: email, password: password})
-    }).then(function(response) { return response.json(); });
+    res = await window.CCAuthority.ask('/api/sign-in', { email: email, password: password });
   } catch (_) {}
   if (!res || !res.success) {
     if (btn) { btn.disabled = false; btn.textContent = label; }

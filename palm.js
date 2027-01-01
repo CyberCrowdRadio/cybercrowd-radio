@@ -9,11 +9,6 @@ import { publicLink, readFeed } from './palm-feed.js';
 const el = id => document.getElementById(id);
 const status = message => { el('status').textContent = message; };
 const accountSession = localStorage.getItem('ccr-session');
-const requestedView = new URLSearchParams(location.search).get('view');
-if (window.frameElement?.id === 'stationPalmFrame' &&
-    ['map','social','feeds','activity'].includes(requestedView)) {
-  document.body.dataset.ipalmView = requestedView;
-}
 function requireSignIn() {
   el('workspace').hidden = true;
   location.replace('signin.html?return=palm');

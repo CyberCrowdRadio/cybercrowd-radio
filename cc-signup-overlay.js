@@ -1,5 +1,5 @@
 /* cc-signup-overlay.js — Listener signup sequence.
-   Email → confirm email → finish account → explicit sign-in.
+   Email → confirm email → finish account → automatic sign-in.
    The entry curtain stays closed until the session is verified. Validation stays
    beside the form. Radio-authority verifies and creates accounts.
    This face never pauses audio or creates an account locally. */
@@ -51,8 +51,7 @@
     return sessionVerified;
   }
 
-  function init(event) {
-    var freshEnter = !!(event && event.type === 'cc-station-entered');
+  function init() {
     els.overlay = document.getElementById('signupOverlay');
     els.stepEmail = document.getElementById('signupStepEmail');
     els.stepCheck = document.getElementById('signupStepCheck');
@@ -215,10 +214,8 @@
       }).then(function(response) { return response.json(); });
     }
 
-    var entryReset = Promise.resolve();
     function clearStationAccess() {
-      entryReset = stationAccess({ signOut: true }).catch(function() {});
-      return entryReset;
+      stationAccess({ signOut: true }).catch(function() {});
     }
 
     function signOut() {
@@ -242,20 +239,20 @@
     var handlePill = document.getElementById('handlePill');
     if (handlePill) handlePill.after(signoutButton);
 
-    // The public worker asks Radio Authority to validate the new password
-    // submission and establish station access. No restored browser token
-    // can release this curtain.
-    function acceptFreshAccount(result, expectedEmail) {
-      if (!result || result.success !== true || !result.stageName ||
-          !result.session || result.email !== expectedEmail) return false;
-      // Existing account modules still use this freshly-issued token as a
-      // compatibility bridge; it is never used to decide station entry.
-      try {
-        localStorage.setItem('ccr-session', result.session);
-        localStorage.setItem('ccr-handle', result.stageName);
-        localStorage.setItem('ccr-email', result.email);
-        if (result.projectName) localStorage.setItem('ccr-project', result.projectName);
-      } catch (_) {}
+    async function verifyStoredSession(expectedEmail) {
+      var generation = ++identityGeneration;
+      var stored = '';
+      try { stored = localStorage.getItem('ccr-session') || ''; } catch (_) {}
+      clearIdentity();
+      if (els.overlay.style.display === 'none') openOverlay('signin');
+      if (!stored) return false;
+      var result = null;
+      try { result = await stationAccess({ session: stored }); } catch (_) {}
+      var latest = '';
+      try { latest = localStorage.getItem('ccr-session') || ''; } catch (_) {}
+      if (generation !== identityGeneration || stored !== latest) return false;
+      if (!result || result.success !== true || !result.stageName || !result.email ||
+          (expectedEmail && result.email !== expectedEmail)) return false;
       sessionVerified = true;
       window.CCAccount = {
         verified: true,
@@ -264,6 +261,10 @@
         zip: result.zip || '',
         uidl: typeof result.uidl === 'string' && result.uidl.trim() ? result.uidl : null
       };
+      try {
+        localStorage.setItem('ccr-handle', result.stageName);
+        localStorage.setItem('ccr-email', result.email);
+      } catch (_) {}
       signoutButton.hidden = false;
       updateEntryLinks();
       closeOverlay();
@@ -448,19 +449,21 @@
           /stage name/i.test(why) ? 'overlayHandle' : undefined);
         return;
       }
-      // Enrollment does not sign the listener in. Require the human's next action.
+      // The account exists; sign in using the password just submitted.
       if (els.signinEmail) els.signinEmail.value = email;
       if (els.signinStatus) {
         els.signinStatus.style.color = '#8bc34a';
         els.signinStatus.textContent = 'Your account is created. Sign in to use it.';
       }
-      pwInput.value = '';
-      confirmInput.value = '';
-      els.signinPassword.value = '';
-      creating = false;
-      createBtn.disabled = false;
-      createBtn.textContent = 'Finish & listen';
-      showStep('signin');
+      els.signinPassword.value = pw;
+      try {
+        await doSignin();
+      } finally {
+        creating = false;
+        createBtn.disabled = false;
+        createBtn.textContent = 'Finish & listen';
+        if (!hasSession()) showStep('signin');
+      }
     });
 
     // Sign in — the authority judges the password and hands back the
@@ -471,7 +474,6 @@
       els.signinStatus.style.color = '#f44336';
       if (!isValidEmail(email)) { els.signinStatus.textContent = 'Please enter a valid email.'; return; }
       if (!pw) { els.signinStatus.textContent = 'Please enter your password.'; return; }
-      if (els.signinBtn.disabled) return;
       var generation = ++identityGeneration;
       clearIdentity();
       els.signinBtn.disabled = true;
@@ -479,13 +481,10 @@
       els.signinBtn.textContent = 'Signing in...';
       var res = null;
       try {
-        await entryReset;
-        if (generation !== identityGeneration) return;
-        res = await stationAccess({ email: email, password: pw });
-      } catch (_) {} finally {
-        els.signinBtn.disabled = false;
-        els.signinBtn.textContent = label;
-      }
+        res = await window.CCAuthority.ask('/api/sign-in', { email: email, password: pw });
+      } catch (_) {}
+      els.signinBtn.disabled = false;
+      els.signinBtn.textContent = label;
       if (generation !== identityGeneration) return;
       if (!res || !res.success || !res.session || !res.stageName) {
         var why = (res && res.error) ? String(res.error) : '';
@@ -498,8 +497,14 @@
               : (why || 'That did not go through. Please try again.')));
         return;
       }
-      // Only the server's response to this explicit submission opens the door.
-      if (!acceptFreshAccount(res, email)) {
+      try {
+        localStorage.setItem('ccr-session', res.session || '');
+        localStorage.setItem('ccr-handle', res.stageName || '');
+        localStorage.setItem('ccr-email', email);
+        if (res.projectName) localStorage.setItem('ccr-project', res.projectName);
+      } catch (_) {}
+      // Publish account details only after the stored session is verified.
+      if (!await verifyStoredSession(email)) {
         els.signinStatus.textContent = 'Your sign-in could not be confirmed. Please try again.';
         return;
       }
@@ -525,14 +530,11 @@
       if (window.CCWelcomeWindow) window.CCWelcomeWindow.refresh();
       window.dispatchEvent(new Event('cc-account-verified'));
     }
-    window.addEventListener('storage', function(e) {
-      // Another tab may invalidate this entry, but never sign it in.
+    window.addEventListener('storage', async function(e) {
+      // A session change (including localStorage.clear) invalidates this tab too.
+      // Display-cache changes must not trigger verification loops between tabs.
       if (e.key !== null && e.key !== 'ccr-session') return;
-      identityGeneration++;
-      if (!sessionVerified) return;
-      clearIdentity();
-      els.signinPassword.value = '';
-      openOverlay('signin');
+      await verifyStoredSession();
     });
 
     // Public API
@@ -554,12 +556,7 @@
       }
     };
 
-    // Every entry starts locked, regardless of earlier browser sign-in.
-    // Clear only station authentication, never unrelated browser storage.
-    try { localStorage.removeItem('ccr-session'); } catch (_) {}
-    clearIdentity();
-    clearStationAccess();
-    // Arrival supports verification links and restores enrollment progress only.
+    // Arrival supports verification links and restores signup progress.
     (async function() {
       var params = null;
       try { params = new URLSearchParams(window.location.search); } catch (_) {}
@@ -575,18 +572,7 @@
         savedToken = sessionStorage.getItem('ccr-verify-token') || '';
         els.emailInput.value = sessionStorage.getItem('cybercrowd_entry_email') || '';
       } catch (_) {}
-      if (freshEnter && !(params && params.get('token'))) {
-        savedStep = '';
-        savedToken = '';
-        els.emailInput.value = '';
-        try {
-          ['ccr-verify-token', 'ccr-signup-step', 'cybercrowd_entry_email'].forEach(function(key) {
-            sessionStorage.removeItem(key);
-          });
-        } catch (_) {}
-      }
-      openOverlay(params && params.get('signin') === '1' ? 'signin' :
-        (savedStep === 'check' || savedStep === 'signin' ? savedStep : 'email'));
+      openOverlay(savedStep === 'check' || savedStep === 'signin' ? savedStep : 'email');
       if (params && params.get('token')) {
         var token = params.get('token');
         // Preserve the link through transient errors; store before removing it.
@@ -596,7 +582,10 @@
         if (res && res.success && res.email) {
           cleanUrl();
           if (res.accountExists) {
-            try { sessionStorage.removeItem('ccr-verify-token'); } catch (_) {}
+            if (await verifyStoredSession(res.email)) {
+              try { sessionStorage.removeItem('ccr-verify-token'); } catch (_) {}
+              return;
+            }
             if (els.signinEmail) els.signinEmail.value = res.email;
             openOverlay('signin');
             els.signinStatus.textContent = 'Email confirmed. Sign in to your existing account to return.';
@@ -611,6 +600,7 @@
         }
         return;
       }
+      if (await verifyStoredSession()) return;
       if (!hasSession() && savedToken) {
         var checked = null;
         try { checked = await window.CCAuthority.ask('/api/verify-email', { token: savedToken }); } catch (_) {}
