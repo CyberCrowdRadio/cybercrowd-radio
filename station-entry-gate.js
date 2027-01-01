@@ -1,12 +1,13 @@
 // Use Radio Authority's existing verified account session for station pages.
-const AUTHORITY = "https://radio-authority.cybercrowdradio.workers.dev/api/session";
+const AUTHORITY = "https://radio-authority.cybercrowdradio.workers.dev";
+const SESSION = AUTHORITY + "/api/session";
 const COOKIE = "__Host-ccr-station";
 const COOKIE_ATTRIBUTES = "Path=/; Secure; HttpOnly; SameSite=Lax";
 export const PUBLIC_PAGE = /^\/(?:index|station|song|enter|signin|signup|verify|create-account|recovery)(?:\.html)?\/?$/;
 
 async function checkStationSession(authority, session) {
   if (typeof session !== "string" || !/^[A-Za-z0-9_-]{1,2048}$/.test(session)) return null;
-  const response = await authority.fetch(AUTHORITY, {
+  const response = await authority.fetch(SESSION, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ session }),
@@ -31,18 +32,38 @@ export async function stationAccess(request, url, authority) {
     headers.set("Set-Cookie", `${COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`);
     return Response.json({ success: true }, { headers });
   }
-  let account;
+  // An old browser token is not proof of a new sign-in.
+  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = body?.password;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      typeof password !== "string" || !password || password.length > 1024) {
+    return Response.json({ success: false, error: "Enter your email and password." }, { status: 400, headers });
+  }
+  let account, signedIn;
   try {
-    account = await checkStationSession(authority, body?.session);
+    const response = await authority.fetch(AUTHORITY + "/api/sign-in", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+      signal: AbortSignal.timeout(15000),
+    });
+    signedIn = await response.json();
+    if (!response.ok || signedIn?.success !== true || !signedIn.session) {
+      return Response.json({ success: false, error: signedIn?.error || "Sign-in failed." },
+        { status: 401, headers });
+    }
+    account = await checkStationSession(authority, signedIn.session);
   } catch {
-    return Response.json({ success: false }, { status: 503, headers });
+    return Response.json({ success: false, error: "authority-unreachable" }, { status: 503, headers });
   }
-  if (!account) {
+  if (!account || account.email !== email) {
     headers.set("Set-Cookie", `${COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`);
-    return Response.json({ success: false }, { status: 401, headers });
+    return Response.json({ success: false, error: "Sign-in could not be confirmed." }, { status: 401, headers });
   }
-  headers.set("Set-Cookie", `${COOKIE}=${body.session}; ${COOKIE_ATTRIBUTES}; Max-Age=86400`);
-  return Response.json(account, { headers });
+  // The worker alone establishes access. Session cookie is not JS-readable.
+  headers.set("Set-Cookie", `${COOKIE}=${signedIn.session}; ${COOKIE_ATTRIBUTES}`);
+  // Existing station account modules still need the freshly issued session.
+  return Response.json({ ...account, session: signedIn.session, projectName: signedIn.projectName || account.projectName || "" }, { headers });
 }
 
 export async function gateStationPage(request, url, authority) {
