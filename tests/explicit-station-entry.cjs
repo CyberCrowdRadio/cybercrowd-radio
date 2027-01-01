@@ -114,12 +114,12 @@ async function uiTests() {
   n.byId("overlayHandle").value="listener"; n.byId("overlayZip").value="12345";
   n.byId("overlayPassword").value="correct-pass"; n.byId("overlayConfirm").value="correct-pass";
   await n.byId("accountSetupForm").fire("submit");
-  assert.equal(n.window.CCAccount.verified,false);
-  assert.equal(n.byId("signupOverlay").dataset.signupStep,"signin");
+  assert.equal(n.window.CCAccount.verified,true);
+  assert.equal(n.byId("signupOverlay").style.display,"none");
   assert.equal(n.byId("plaqueSigninPassword").value,"");
-  assert.equal(n.calls.filter(c=>c[0]==="/api/station-access"&&!c[1].signOut).length,0);
+  assert.equal(n.calls.filter(c=>c[0]==="/api/station-access"&&!c[1].signOut).length,1);
   const index=fs.readFileSync(path.join(root,"index.html"),"utf8");
   assert.ok(index.indexOf("window.CCStartRadio();")<index.indexOf('document.dispatchEvent(new Event("cc-station-entered"))'),"ENTER starts receiver before entry event");
-  console.log("PASS entry: ENTER order, stale token and cross-tab bypass blocked, password required, explicit signup-to-signin, valid sign-in releases curtain, sign-out relocks.");
+  console.log("PASS entry: ENTER order, stale token and cross-tab bypass blocked, password required, verified signup completes entry in one submission, valid sign-in releases curtain, sign-out relocks.");
 }
 (async()=>{await workerTests(); await uiTests();})().catch(e=>{console.error(e);process.exitCode=1;});
