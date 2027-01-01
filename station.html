@@ -30,7 +30,7 @@
       <a href="shows.html">Shows</a>
       <a href="station.html">Listen</a>
       <a href="easel.html">Station Cameras</a>
-      <a href="#stationPalm" data-open-palm>My Palm</a>
+      <a href="#ipalm" data-open-palm>iPalm</a>
       <a href="#stationFilm" data-open-film>Film</a>
       <a href="uidl.html">My account</a>
       <a href="https://www.gofundme.com/f/help-build-independent-radio-cybercrowd" target="_blank" rel="noopener">GoFundMe</a>
@@ -57,7 +57,7 @@
       <a href="shows.html">Shows</a>
       <a href="station.html">Listen</a>
       <a href="easel.html">Station Cameras</a>
-      <a href="#stationPalm" data-open-palm>My Palm</a>
+      <a href="#ipalm" data-open-palm>iPalm</a>
       <a href="#stationFilm" data-open-film>Film</a>
       <a href="uidl.html">My account</a>
       <a href="https://www.gofundme.com/f/help-build-independent-radio-cybercrowd" target="_blank" rel="noopener">GoFundMe</a>
@@ -207,32 +207,174 @@
     </details>
     <script defer src="/cc-station-captions.js?v=karaoke-script-2"></script>
 
-    <!-- Original CyberCrowd Palm: same-origin workspace, independent of the radio receiver. -->
-    <details id="stationPalm" style="width:100%;max-width:1100px;margin:16px auto;padding:0 12px;box-sizing:border-box">
-      <summary class="btn btn-secondary" style="cursor:pointer">Open My Palm · World map</summary>
-      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 0">
-        <button type="button" class="btn btn-secondary" id="stationPalmHome">Palm home</button>
-        <button type="button" class="btn btn-secondary" id="stationPalmClose">Close Palm</button>
+    <!-- I PALM: owner-supplied emblem opens an independent coordinate-anchored workspace. Never modify receiver geometry. -->
+    <style>
+      #stationPalm[hidden], #stationPalm [hidden], #stationPalmLauncher[hidden] {display:none!important}
+      #stationPalmLauncher {position:absolute;z-index:20;display:block;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer;aspect-ratio:1;overflow:hidden}
+      #stationPalmLauncher img {display:block;width:100%;height:100%;object-fit:contain}
+      #stationPalmLauncher:focus-visible {outline:3px solid #ffe29a;outline-offset:5px}
+      #stationPalmLauncher:hover {filter:brightness(1.1)}
+      html:has(#stationPalm[open]) {overflow:hidden}
+      #stationPalm::backdrop {background:#090909}
+      #stationPalm {position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100vh;height:100dvh;max-height:none;overscroll-behavior:contain;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;overflow:auto;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));border:0;border-radius:0;background:linear-gradient(145deg,#201d13,#090909 68%);color:#f7e5b3;box-shadow:inset 0 0 0 3px #3d3215,0 10px 26px #0009}
+      #stationPalm .ipalm-head {display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid #6d5626;padding-bottom:9px}
+      #stationPalm .ipalm-mark {width:38px;height:42px;flex:none;color:#dfbc54}
+      #stationPalm h2 {font:700 1.55rem/1 Georgia,serif;color:#ffe29a;letter-spacing:.09em}
+      #stationPalm .ipalm-head small {display:block;margin-top:4px;font:600 .65rem/1.1 system-ui;letter-spacing:.12em;color:#c8ac62}
+      #stationPalm .ipalm-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(52px,1fr));gap:8px;flex:1;min-height:0}
+      #stationPalm .ipalm-tile {display:grid;grid-template-rows:auto auto;place-content:center stretch;place-items:center;min-width:0;min-height:0;padding:6px 2px;gap:clamp(5px,1.2vmin,18px);border:1px solid #8e6f2e;border-radius:9px;background:radial-gradient(ellipse at 50% 20%,#302917,#0e0d0a 75%);box-shadow:inset 0 1px #fbe6ae20;color:#fff1c6;font:750 clamp(1rem,5vw,3rem)/1.12 system-ui;text-align:center;cursor:pointer}
+      #stationPalm .ipalm-tile svg {width:clamp(32px,min(11vw,7vh),110px);height:clamp(32px,min(11vw,7vh),110px);fill:currentColor;filter:drop-shadow(0 0 5px #d9ad4a66)}
+      #stationPalm .ipalm-tile span {max-width:100%;text-wrap:balance;overflow-wrap:anywhere}
+      #stationPalm .ipalm-tile svg {color:#ffda77}
+      #stationPalmTitle {font:700 clamp(1rem,4.5vw,2.3rem)/1.15 system-ui}
+      #stationPalm h2 {margin:0;font-size:clamp(1.55rem,5vw,3rem)}
+      #stationPalm .ipalm-head {flex:none}
+      #stationPalm .ipalm-mark {width:clamp(38px,7vw,76px);height:auto}
+      #stationPalm .ipalm-tile:hover {border-color:#ffe4a0;background:#302613}
+      #stationPalm button:focus-visible {outline:3px solid #fff2c2;outline-offset:2px}
+      #stationPalm .ipalm-pane {display:flex;flex-direction:column;flex:1;min-height:0;gap:8px}
+      #stationPalm .ipalm-pane-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px}
+      #stationPalm .ipalm-control {min-height:44px;padding:6px 10px;background:#18140c;border:1px solid #b99530;border-radius:6px;color:#ffe29a;cursor:pointer;font:700 clamp(1rem,4vw,2rem) system-ui}
+      #stationPalmFrame {width:100%;flex:1;min-height:0;border:1px solid #80652e;border-radius:6px;background:#08161c}
+      #stationPalm > * {width:100%;max-width:1140px;margin-inline:auto;box-sizing:border-box}
+      #stationPalm .ipalm-grid {min-height:calc(10rem + 220px)}
+      #stationPalm .ipalm-pane {min-height:180px}
+      #stationPalmFrame {box-sizing:border-box}
+      #stationPalm #stationPalmDismiss {min-width:clamp(44px,8vw,84px);font-size:clamp(1.6rem,5vw,3rem);line-height:1}
+      @media(max-height:460px){
+        #stationPalm {gap:6px;padding-block:6px}
+        #stationPalm .ipalm-grid {min-height:260px;gap:4px;grid-template-rows:repeat(4,minmax(62px,1fr))}
+        #stationPalm .ipalm-tile {display:flex;justify-content:center;padding:2px;font-size:clamp(1rem,3vw,1.5rem)}
+        #stationPalm .ipalm-tile svg {width:26px;height:26px;flex:none}
+      }
+    </style>
+    <button type="button" id="stationPalmLauncher" aria-label="Open iPalm" aria-controls="stationPalm" aria-expanded="false" hidden>
+      <img src="/ipalm-emblem.webp" alt="IPALM CyberCrowd Radio" width="1536" height="1536">
+    </button>
+    <dialog id="stationPalm" aria-label="iPalm application dashboard" hidden>
+      <header class="ipalm-head">
+        <img class="ipalm-mark" src="/ipalm-emblem.webp" alt="" style="object-fit:contain;border-radius:50%">
+        <div><h2>iPalm</h2></div>
+        <button class="ipalm-control" type="button" id="stationPalmDismiss" style="margin-left:auto" aria-label="Close iPalm">×</button>
+      </header>
+      <div class="ipalm-grid" id="stationPalmGrid">
+        <button type="button" class="ipalm-tile" data-seat="1" data-destination="/palm.html?view=map&amp;rev=2"><svg aria-hidden="true"><use href="/palm-icons.svg#googlemaps"/></svg><span>World map</span></button>
+        <button type="button" class="ipalm-tile" data-seat="2" data-destination="/palm.html?view=social&amp;rev=2"><svg aria-hidden="true"><use href="/palm-icons.svg#social"/></svg><span>Socials</span></button>
+        <button type="button" class="ipalm-tile" data-seat="3" data-destination="/channels.html"><svg aria-hidden="true"><use href="/palm-icons.svg#public"/></svg><span>Public</span></button>
+        <button type="button" class="ipalm-tile" data-seat="4" data-destination="/uidl.html#projects"><svg aria-hidden="true"><use href="/palm-icons.svg#private"/></svg><span>Private</span></button>
+        <button type="button" class="ipalm-tile" data-seat="5" data-destination="/market.html"><svg aria-hidden="true"><use href="/palm-icons.svg#shop"/></svg><span>Shop</span></button>
+        <button type="button" class="ipalm-tile" data-seat="6" data-destination="/uidl.html#resume"><svg aria-hidden="true"><use href="/palm-icons.svg#ican"/></svg><span>I CAN</span></button>
+        <button type="button" class="ipalm-tile" data-seat="7" data-destination="/uidl.html#identity"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM6 9h5v5H6zM14 10h4m-4 4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Dewey card</span></button>
+        <button type="button" class="ipalm-tile" data-seat="8" data-destination="/palm.html?view=feeds&amp;rev=2"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.7" fill="currentColor"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" fill="none" stroke="currentColor" stroke-width="2.2"/></svg><span>My feeds</span></button>
+        <button type="button" class="ipalm-tile" data-seat="9" data-destination="/palm.html?view=activity&amp;rev=2"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-7 4 14 3-7h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Activity</span></button>
+        <button type="button" class="ipalm-tile" data-seat="10" data-destination="/service.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h18v13H3zM8 7V4h8v3M3 12h18M10 12v3h4v-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Cyber<wbr>Services</span></button>
+        <button type="button" class="ipalm-tile" data-seat="11" data-destination="/adworm.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM6 8h12v8H6zM3 10h3M18 10h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>adWorm</span></button>
+        <button type="button" class="ipalm-tile" data-seat="12" data-destination="/ipalm-cybercade.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 7h10c3 0 4 3 5 7 1 5-2 6-5 2H7c-3 4-6 3-5-2 1-4 2-7 5-7zM8 10v5m-2.5-2.5h5M16 11h.01M18 14h.01" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Cyber<wbr>Cade</span></button>
       </div>
-      <iframe id="stationPalmFrame" title="CyberCrowd Palm workspace" style="display:block;width:100%;height:75vh;min-height:360px;border:1px solid #49646d;border-radius:8px;background:#08161c" referrerpolicy="same-origin"></iframe>
-    </details>
+      <section class="ipalm-pane" id="stationPalmPane" aria-label="iPalm application" hidden>
+        <div class="ipalm-pane-toolbar">
+          <button type="button" class="ipalm-control" id="stationPalmHome">‹ iPalm</button>
+          <strong id="stationPalmTitle" role="status"></strong>
+        </div>
+        <iframe id="stationPalmFrame" title="iPalm application" referrerpolicy="same-origin"></iframe>
+      </section>
+    </dialog>
     <script>
       (function(){
-        const panel=document.getElementById('stationPalm');
-        const frame=document.getElementById('stationPalmFrame');
-        function home(){frame.src='/palm.html';}
-        panel.addEventListener('toggle',function(){
-          if(panel.open&&!frame.hasAttribute('src'))home();
+        const launcher=document.getElementById('stationPalmLauncher');
+        const panel=document.getElementById('stationPalm'), grid=document.getElementById('stationPalmGrid');
+        const pane=document.getElementById('stationPalmPane'), frame=document.getElementById('stationPalmFrame');
+        const receiver=document.querySelector('.receiver'), topbar=document.querySelector('.topbar');
+        let workspaceOpen=false, lastTile=null, activePath=null, launchTrigger=null;
+        const tiles=Array.from(grid.querySelectorAll('[data-destination]'));
+        const admitted=()=>window.CCAccount?.verified===true &&
+          !document.body.hasAttribute('data-station-entry') && !document.body.hasAttribute('data-station-locked');
+        // Measure only existing station elements, never the new panel. No flex, grid or width changes to the station.
+        function position(){
+          if(!admitted()){
+            if(workspaceOpen){home(false);workspaceOpen=false;panel.close();}
+            panel.hidden=true;launcher.hidden=true;launcher.setAttribute('aria-expanded','false');return;
+          }
+          const r=receiver.getBoundingClientRect();
+          const rightEdge=document.documentElement.clientWidth;
+          const left=r.right+window.scrollX+18, available=Math.floor(rightEdge-left-18);
+          const buttonAdjacent=available>=56 && r.width>0;
+          const diameter=Math.min(230,available);
+          launcher.hidden=workspaceOpen || !r.width;
+          launcher.setAttribute('aria-expanded',String(workspaceOpen));
+          if(buttonAdjacent){
+            launcher.style.left=(left+Math.floor((Math.min(470,available)-diameter)/2))+'px';
+            launcher.style.top=(r.top+window.scrollY+Math.max(0,Math.floor((r.height-diameter)/2)))+'px';
+            launcher.style.width=diameter+'px';
+          }else{
+            // Share the existing exterior tip row without changing its flow.
+            const tip=document.querySelector('#ccWelcomePlaceholder .tip-btn')?.getBoundingClientRect();
+            const size=Math.max(48,Math.min(96,Math.floor(rightEdge*.22)));
+            launcher.style.left=Math.max(0,Math.min(r.right+window.scrollX,rightEdge-10)-size)+'px';
+            launcher.style.top=((tip?.height ? tip.top+(tip.height-size)/2 : r.top-size-8)+window.scrollY)+'px';
+            launcher.style.width=size+'px';
+          }
+          if(!workspaceOpen && window.location.hash==='#ipalm') launch(launcher);
+        }
+        function stopFrame(){
+          // Reuse the existing viewer's close handler before unloading the application.
+          try {
+            const dialog=frame.contentDocument?.getElementById('social-content-viewer');
+            if(dialog?.open){dialog.close();dialog.dispatchEvent(new Event('close'));}
+          }catch(_){}
+          frame.removeAttribute('src');
+          activePath=null;
+        }
+        function home(focus){
+          stopFrame();pane.hidden=true;grid.hidden=false;
+          if(focus) (lastTile||tiles[0]).focus({preventScroll:true});
+        }
+        function open(tile){
+          if(!admitted()||!workspaceOpen)return;
+          const path=tile.dataset.destination;
+          if(!tiles.some(item=>item.dataset.destination===path))return;
+          lastTile=tile;stopFrame();activePath=path;
+          document.getElementById('stationPalmTitle').textContent=tile.textContent.trim();
+          frame.title=tile.textContent.trim()+' — iPalm';
+          grid.hidden=true;pane.hidden=false;frame.src=path;
+          document.getElementById('stationPalmHome').focus({preventScroll:true});
+        }
+        tiles.forEach(tile=>tile.addEventListener('click',()=>open(tile)));
+        document.getElementById('stationPalmHome').addEventListener('click',()=>home(true));
+        function launch(trigger){
+          if(!admitted())return;
+          if(workspaceOpen)return;
+          launchTrigger=trigger;workspaceOpen=true;
+          if(window.location.hash!=='#ipalm') window.history.pushState(window.history.state,'','#ipalm');
+          panel.hidden=false;panel.showModal();panel.scrollTop=0;position();
+          (activePath?document.getElementById('stationPalmHome'):tiles[0]).focus({preventScroll:true});
+        }
+        function dismiss(){
+          if(!workspaceOpen)return;
+          if(window.location.hash==='#ipalm') window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search);
+          home(false);workspaceOpen=false;panel.close();panel.hidden=true;position();
+          const target=launcher.hidden?launchTrigger:launcher;
+          if(target?.getClientRects().length)target.focus({preventScroll:true});
+        }
+        panel.addEventListener('cancel',event=>{event.preventDefault();dismiss();});
+        window.addEventListener('hashchange',()=>{
+          if(window.location.hash==='#ipalm') launch(launcher);
+          else if(workspaceOpen) dismiss();
         });
-        document.getElementById('stationPalmHome').addEventListener('click',home);
-        document.getElementById('stationPalmClose').addEventListener('click',function(){
-          panel.open=false;panel.querySelector('summary').focus();
+        launcher.addEventListener('click',()=>launch(launcher));
+        document.getElementById('stationPalmDismiss').addEventListener('click',dismiss);
+        document.querySelectorAll('[data-open-palm]').forEach(link=>link.addEventListener('click',event=>{
+          event.preventDefault();launch(link);
+        }));
+        window.addEventListener('cc-account-cleared',()=>{
+          home(false);workspaceOpen=false;if(panel.open)panel.close();launcher.setAttribute('aria-expanded','false');launcher.hidden=true;panel.hidden=true;
         });
-        document.querySelectorAll('[data-open-palm]').forEach(function(link){
-          link.addEventListener('click',function(event){
-            event.preventDefault();panel.open=true;panel.scrollIntoView({block:'start'});
-          });
-        });
+        window.addEventListener('cc-account-verified',position);
+        window.addEventListener('resize',position);
+        new MutationObserver(position).observe(document.body,{attributes:true,attributeFilter:['data-station-entry','data-station-locked']});
+        const observer=new ResizeObserver(position);observer.observe(receiver);observer.observe(topbar);
+        observer.observe(receiver.parentElement);
+        document.fonts?.ready.then(position);position();
       })();
     </script>
 
