@@ -289,7 +289,8 @@
       target?.addEventListener(event, fn, { signal: events.signal });
     let wanted = false, generation = 0, retry = null, watch = null;
     let delay = 1000, position = 0, changed = 0, pendingResume = false;
-    let tuning = false, muted = false, started = false;
+    let tuning = false, muted = !!player.muted, started = false;
+    let hasProgressed = false;
     let zeroSince = null, meter = null, samples = null, outputBroken = false;
 
     function showMute() {
@@ -405,12 +406,27 @@
       wakeEQ();
       if (!player.paused && player.readyState >= 2 && player.currentTime !== position) {
         position = player.currentTime;
+        hasProgressed = true;
         changed = performance.now();
         delay = 1000;
         if (checkOutput()) return;
       } else if (performance.now() - changed >= 20000) {
         reconnect();
       }
+    }
+
+    // Startup media failures must not retry the same cross-origin EQ route
+    // forever. Keep the native fallback one-shot; established streams still
+    // use the normal reconnect path for temporary network interruptions.
+    function recoverMediaFailure() {
+      if (!wanted || !onSilentOutput || cfg.surroundUrl) return false;
+      const code = player.error?.code;
+      const startupNetworkError = code === 2 && !hasProgressed && navigator.onLine !== false;
+      if (code !== 4 && !startupNetworkError) return false;
+      const recover = onSilentOutput;
+      onSilentOutput = null;
+      recover(player);
+      return true;
     }
 
     async function tune(reload) {
@@ -441,7 +457,7 @@
         if (err.name === "NotAllowedError") {
           stop();
           say("Tap Play to resume the station.");
-        } else reconnect();
+        } else if (!recoverMediaFailure()) reconnect();
       } finally {
         if (attempt === generation) tuning = false;
       }
@@ -478,12 +494,7 @@
     });
     listen(player, "ended", reconnect);
     listen(player, "error", () => {
-      if (wanted && onSilentOutput && player.error?.code === 4 && !cfg.surroundUrl) {
-        const recover = onSilentOutput;
-        onSilentOutput = null;
-        recover(player);
-        return;
-      }
+      if (recoverMediaFailure()) return;
       // The native HLS handler may already have cleared the error via load().
       if (player.error || !player.__ccSurroundReceiver?.failed) reconnect();
     });
@@ -558,11 +569,13 @@
   // on a single native element. No second playlist, no server change.
   function recoverNativeOutput(previous) {
     if (audio !== previous || !receiverControl?.active()) return;
+    const wasMuted = previous.muted;
     receiverControl.dispose();
     try { previous.removeAttribute("src"); previous.load(); } catch (_) {}
     try { window.CCEQRail?.disconnect(); } catch (_) {}
     const player = new Audio();
     player.src = stationStreamUrl;
+    player.muted = wasMuted;
     player.setAttribute("data-cc-player", "1");
     player.preload = "none";
     player.volume = vol.value / 100;
